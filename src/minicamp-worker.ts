@@ -98,11 +98,16 @@ async function connect() {
         if(question)text=question;
         text=text.replace(/^!bot adm copa cancelar\b/i,'!cancelar').replace(/^!bot adm resultado resolver\b/i,'!resolver');
         const user=await identity(participant);
+        const correctionCommand=/^!corrigir\\s+\\d{1,2}\\b/i.test(text);
+        const mentionedJid=correctionCommand
+          ? content?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]
+          : undefined;
+        const mentionedUser=mentionedJid ? await identity(mentionedJid) : null;
         const q=await pool.connect();
         try {
           await q.query('BEGIN');
-          const added=await q.query(`INSERT INTO mlg_bot.inbox(group_id,user_id,message_id,display_name,body,received_at)
-            VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,[group,user,m.key.id,(m.pushName ?? 'Participante').slice(0,60),text,Date.now()]);
+          const added=await q.query(`INSERT INTO mlg_bot.inbox(group_id,user_id,message_id,display_name,body,received_at,mentioned_user_id)
+            VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,[group,user,m.key.id,(m.pushName ?? 'Participante').slice(0,60),text,Date.now(),mentionedUser]);
           if(added.rowCount) {
             const rate=await q.query(`INSERT INTO mlg_bot.command_rate VALUES($1,$2,now(),1)
               ON CONFLICT(group_id,user_id) DO UPDATE SET count=CASE WHEN command_rate.window_start<now()-interval '1 minute' THEN 1 ELSE command_rate.count+1 END,
