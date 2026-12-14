@@ -35,6 +35,9 @@ test('confirmed loan creates a stable payload with both WhatsApp participants',(
 });
 test('unlinked, rejected, incomplete or self-confirmed loans cannot be posted',()=>{
  const proposal=event();
+ const withoutReceiver={...proposal,expectedReceiverJid:undefined};
+ const positive=marketResponse({group,messageId:'confirm-missing-recipient',participant:receiver,proposalMessageId:proposal.messageId,text:'Confirmo',proposalKind:'loan'})!;
+ assert.throws(()=>confirmedLoanRegistration(withoutReceiver,positive),/destinatário/);
  const rejected=marketResponse({group,messageId:'negative-1',participant:receiver,proposalMessageId:proposal.messageId,text:'Não confirmo',proposalKind:'loan'});
  assert.throws(()=>confirmedLoanRegistration(proposal,rejected!),/confirmação/);
  const unlinked=marketResponse({group,messageId:'confirm-2',participant:receiver,text:'Confirmo',proposalKind:'loan'})!;
