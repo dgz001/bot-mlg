@@ -17,13 +17,13 @@ export type ConfirmedLoanRegistration = {
 
 export function confirmedLoanRegistration(event:MarketEvent,response:MarketResponse):ConfirmedLoanRegistration{
  if(event.parsed.kind!=='loan')throw Error('A proposta não é um empréstimo.');
- if(!event.parsed.issues.length){}else throw Error('A proposta possui campos pendentes: '+event.parsed.issues.join('; '));
+ if(event.parsed.issues.length)throw Error('A proposta possui campos pendentes: '+event.parsed.issues.join('; '));
  if(response.decision!=='positive'||response.proposalMessageId!==event.messageId)throw Error('A confirmação não está vinculada à proposta.');
  if(!event.participant||!response.participant||event.participant===response.participant)throw Error('O remetente da proposta e quem confirma precisam ser participantes diferentes.');
  if(!event.parsed.origin||!event.parsed.destination||event.parsed.origin===event.parsed.destination)throw Error('Clubes de origem e destino inválidos.');
  if(event.parsed.playersFrom.length!==1)throw Error('O empréstimo deve conter exatamente um jogador.');
  if(!event.parsed.amountEuros||BigInt(event.parsed.amountEuros)<=0n)throw Error('Valor do empréstimo inválido.');
- const sourceId=createHash('sha256').update(event.group+'\\0'+event.messageId).digest('hex');
+ const sourceId=createHash('sha256').update(event.group+'\0'+event.messageId).digest('hex');
  return {
   source_event_id:sourceId,
   proposal_group:event.group,
@@ -40,7 +40,7 @@ export function confirmedLoanRegistration(event:MarketEvent,response:MarketRespo
 
 export function somadorBotMarketClient(options:{url:string;publishableKey:string;botToken:string;fetcher?:typeof fetch}){
  const base=new URL(options.url);
- if(base.protocol!=='https:'||!/^([a-z0-9-]+)\\.supabase\\.co$/.test(base.hostname))throw Error('Somador Supabase URL inválida.');
+ if(base.protocol!=='https:'||!/^([a-z0-9-]+)\.supabase\.co$/.test(base.hostname))throw Error('Somador Supabase URL inválida.');
  if(!options.publishableKey||options.publishableKey.length<10||options.botToken.length<32)throw Error('Credenciais de integração Somador ausentes ou inválidas.');
  const endpoint=new URL('/functions/v1/somador-bot-market',base).toString();
  const fetcher=options.fetcher??fetch;
