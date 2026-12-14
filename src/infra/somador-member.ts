@@ -147,8 +147,24 @@ const helpText =
   '• !corrigir 1 @membro — corrigir um vínculo (ADM)\n\n' +
   'As consultas mostram somente os dados do clube vinculado à sua conta.';
 
-async function rememberNegotiationList(pool: Pool, row: InboxRow, items: Negotiation[]): Promise<void> {
+export type NegotiationListStore = {
+  remember(userId: string, groupId: string, ids: string[], ttlMs: number): Promise<void>;
+  get(userId: string, groupId: string): Promise<string[] | null>;
+  clear(userId: string, groupId: string): Promise<void>;
+};
+
+async function rememberNegotiationList(
+  pool: Pool | null,
+  row: InboxRow,
+  items: Negotiation[],
+  store?: NegotiationListStore,
+): Promise<void> {
   const ids = items.slice(0, 30).map((item) => item.id);
+  if (store) {
+    await store.remember(row.user_id, row.group_id, ids, 5 * 60 * 1000);
+    return;
+  }
+  if (!pool) throw new Error('Negotiation list storage is unavailable.');
   await pool.query(
     `INSERT INTO mlg_bot.somador_negotiation_lists
       (user_id, group_id, negotiation_ids, updated_at, expires_at)
@@ -175,7 +191,11 @@ export function formatNegotiations(name: string, clubName: string, items: Negoti
     '\n\nPara cancelar, envie *!cancelar NÚMERO*. A seleção vale por 5 minutos.';
 }
 
-export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<string | null> {
+export async function somadorMemberCommand(
+  pool: Pool | null,
+  row: InboxRow,
+  store?: NegotiationListStore,
+): Promise<string | null> {
   const raw = row.body.trim();
   const match = raw.match(
     /^!(somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\s+(.*))?$/i,
@@ -251,7 +271,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   if (command === 'negociacoes' || (command === 'cancelar' && !argument)) {
     const result = await api(row.user_id, 'negotiations');
     const items = result.negotiations ?? [];
-    await rememberNegotiationList(pool, row, items);
+    await rememberNegotiationList(pool, row, items, store);
     return formatNegotiations(name, clubName, items);
   }
 
@@ -260,13 +280,17 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
       return hello(name) + 'Formato: !cancelar 1. Consulte !negociacoes para ver a numeração.';
     }
 
-    const snapshot = await pool.query<{ negotiation_ids: string[] }>(
-      `SELECT negotiation_ids
-       FROM mlg_bot.somador_negotiation_lists
-       WHERE user_id=$1 AND group_id=$2 AND expires_at>now()`,
-      [row.user_id, row.group_id],
-    );
-    const selectedId = snapshot.rows[0]?.negotiation_ids?.[Number(argument) - 1];
+    const snapshot = store
+      ? await store.get(row.user_id, row.group_id)
+      : pool
+        ? (await pool.query<{ negotiation_ids: string[] }>(
+            `SELECT negotiation_ids
+             FROM mlg_bot.somador_negotiation_lists
+             WHERE user_id=$1 AND group_id=$2 AND expires_at>now()`,
+            [row.user_id, row.group_id],
+          )).rows[0]?.negotiation_ids ?? null
+        : null;
+    const selectedId = snapshot?.[Number(argument) - 1];
     if (!selectedId) {
       const refreshed = await api(row.user_id, 'negotiations');
       const items = refreshed.negotiations ?? [];
