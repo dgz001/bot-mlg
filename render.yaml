@@ -4,13 +4,11 @@ services:
     runtime: node
     repo: https://github.com/dgz001/bot-mlg
     branch: recovery/render-session-preservation-2026-12-14
-    plan: 0.5c-512mb
+    plan: free
     region: virginia
     buildCommand: npm ci --include=dev --ignore-scripts && npm test && npm run typecheck
-    preDeployCommand: node scripts/migrate.ts
-    startCommand: node src/worker.ts
-    autoDeployTrigger: off
-    maxShutdownDelaySeconds: 60
+    startCommand: node scripts/migrate.ts && node src/worker.ts
+    autoDeployTrigger: "off"
     healthCheckPath: /livez
     envVars:
       - key: NODE_VERSION
