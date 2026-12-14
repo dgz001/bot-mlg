@@ -26,7 +26,7 @@ services:
       - key: CONTROL_PASSWORD
         generateValue: true
       - key: CONTROL_ORIGIN
-        sync: false
+        value: https://mlg-bot-runtime-290d.onrender.com
       - key: MINICAMP_URL
         value: https://vitidrbvzxjdscdwblhx.supabase.co/functions/v1/mlg-bot-minicamp
       - key: MINICAMP_TOKEN
