@@ -16,6 +16,8 @@ export async function somadorMemberCommand(pool:Pool,row:InboxRow):Promise<strin
   const raw=row.body.trim();
   const match=raw.match(/^!(saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar)(?:\s+(.*))?$/i);
   if(!match)return null;
+  const blocked=await pool.query('SELECT 1 FROM mlg_bot.member_blocks WHERE user_id=$1',[row.user_id]);
+  if(blocked.rows.length)return 'Sua conta está bloqueada para comandos do bot. Procure a administração da liga.';
   const command=match[1]!.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const arg=(match[2]??'').trim();
   const identity=await pool.query<{jid:string}>("SELECT jid FROM mlg_bot.wa_identities WHERE user_id=$1 AND jid LIKE '%@s.whatsapp.net' ORDER BY verified_at DESC LIMIT 1",[row.user_id]);
