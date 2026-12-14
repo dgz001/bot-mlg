@@ -94,6 +94,11 @@ let banterReply:ReturnType<typeof createBanterReply>;
 const enabled=(module?:'resenha'|'minicamp')=>moduleEnabled(auth.data.controls,module);
 const inChannel=(group:string,module:'resenha'|'minicamp')=>auth.data.groups.includes(group)&&allowsGroup(auth.data.groupModes,group,module);
 const somadorNegotiationListStore:NegotiationListStore={
+ async isBlocked(userId){
+  if(!cupApi)throw new Error('Minicamp gateway unavailable.');
+  const result=await cupApi<{blocked:boolean}>({action:'member-block-status',userId});
+  return result.blocked===true;
+ },
  async remember(userId,groupId,ids,ttlMs){
   auth.data.somadorNegotiationLists??=[];
   const next={userId,groupId,ids:[...ids].slice(0,30),expiresAt:Date.now()+ttlMs};
