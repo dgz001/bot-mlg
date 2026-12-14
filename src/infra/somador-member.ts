@@ -208,19 +208,6 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
     if (!row.mentioned_user_id) {
       return hello(name) + 'Mencione a pessoa cujo vínculo será corrigido. Nenhum cadastro foi alterado.';
     }
-    const permission = await pool.query(
-      `SELECT 1
-       FROM mlg_bot.admins a
-       JOIN mlg_bot.groups g ON g.id=a.group_id
-       WHERE a.user_id=$1 AND a.group_id=$2
-         AND g.authorized AND g.admins_configured
-         AND a.role IN ('owner','admin')
-       LIMIT 1`,
-      [row.user_id, row.group_id],
-    );
-    if (!permission.rows.length) {
-      return hello(name) + 'Esse comando é exclusivo dos ADMs oficiais da liga.';
-    }
     let result: ApiReply;
     try {
       result = await api(row.user_id, 'correct', Number(argument), undefined, row.mentioned_user_id, true, name);
@@ -228,7 +215,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
       return hello(name) + (error instanceof Error ? error.message : 'Não foi possível corrigir o vínculo.');
     }
     if (!result.corrected || !result.club?.name) {
-      return hello(name) + 'Não consegui corrigir o vínculo. Confira se a pessoa e o clube estão corretos.';
+      return hello(name) + (result.error ?? 'Sua conta precisa estar vinculada a um dos três ADMs oficiais para corrigir cadastros.');
     }
     return hello(name) + '✅ Vínculo corrigido: *' + result.club.name +
       '* agora está associado à conta mencionada. A alteração ficou registrada na auditoria.';
