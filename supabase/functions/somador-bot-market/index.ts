@@ -15,7 +15,7 @@ const clubAliases: Record<string, string> = {
   'olympique-marseille': 'olympique-de-marseille',
 };
 const clubKey = (value: unknown) => {
-  const normalized = clean(value, 100).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const normalized = clean(value, 100).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return clubAliases[normalized] ?? normalized;
 };
 const clean = (value: unknown, max = 300) => String(value ?? "").trim().slice(0, max);
