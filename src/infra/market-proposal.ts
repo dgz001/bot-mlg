@@ -43,7 +43,6 @@ export function parseWhatsAppMarketProposal(text: string): WhatsAppMarketProposa
   const playersTo = kind === "trade" ? list(pick("jogador de destino", "jogadores de destino", "jogador destino", "jogadores destino", "jogador da troca", "jogadores da troca", "jogador de troca", "em troca de")) : [];
   if (!origin || !destination || marketTextKey(origin) === marketTextKey(destination)) issues.push("Informe dois clubes diferentes.");
   if (!playersFrom.length || (kind === "trade" && !playersTo.length)) issues.push("Faltam jogadores de um dos lados.");
-  if(kind==="loan"&&!pick("duracao","duração","tempo").trim())issues.push("Informe a duração do empréstimo.");
   if (playersFrom.length > 12 || playersTo.length > 12) issues.push("Limite de 12 jogadores por lado.");
   const money = pick("valor da transferencia", "valor da transferencias", "valor", "valor da troca", "valor do emprestimo", "valor de emprestimo", "valor da negociacao", "valor da venda");
   let amountEuros: string | null = kind === "trade" && !money ? "0" : null;
@@ -56,5 +55,5 @@ export function parseWhatsAppMarketProposal(text: string): WhatsAppMarketProposa
   const internal=/\binterna\b/.test(header)||['interna','interno','entre clubes','compra interna'].includes(declared);
   if(external&&internal)issues.push('Tipo de compra conflitante; os ADMs precisam conferir.');
   const purchaseScope=kind==='trade'?'trade':external&&!internal?'external':internal&&!external?'internal':'review';
-  return { kind, purchaseScope: kind==="loan" ? "review" : purchaseScope, origin, destination, playersFrom, playersTo, amountEuros, duration: kind==="loan" ? pick("duracao","duração","tempo") : undefined, issues };
+  return { kind, purchaseScope: kind==="loan" ? "review" : purchaseScope, origin, destination, playersFrom, playersTo, amountEuros, duration: undefined, issues };
 }
