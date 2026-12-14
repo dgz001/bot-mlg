@@ -1,7 +1,7 @@
 -- Somador MLG / Bot WhatsApp integration.
 -- Keeps credentials hashed, blocks client access, and posts loan debits/credits atomically.
 create table if not exists public.somador_bot_integrations (
-  id uuid primary key default gen_random_uuid(),
+  id uuid primary key default pg_catalog.gen_random_uuid(),
   integration_key text not null unique,
   token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
   is_active boolean not null default true,
@@ -10,7 +10,7 @@ create table if not exists public.somador_bot_integrations (
 );
 
 create table if not exists public.somador_bot_market_events (
-  id uuid primary key default gen_random_uuid(),
+  id uuid primary key default pg_catalog.gen_random_uuid(),
   source_event_id text not null unique check (source_event_id ~ '^[0-9a-f]{64}$'),
   integration_id uuid not null references public.somador_bot_integrations(id),
   proposal_group text not null,
@@ -194,14 +194,14 @@ begin
   insert into public.somador_negotiations (
     id, club_key, type, description, value, created_by, is_active
   ) values (
-    gen_random_uuid(), p_origin_club_key, 'emprestimo_saida',
+    pg_catalog.gen_random_uuid(), p_origin_club_key, 'emprestimo_saida',
     v_description, v_amount_m, null, true
   ) returning id into v_origin_negotiation_id;
 
   insert into public.somador_negotiations (
     id, club_key, type, description, value, created_by, is_active
   ) values (
-    gen_random_uuid(), p_destination_club_key, 'emprestimo_entrada',
+    pg_catalog.gen_random_uuid(), p_destination_club_key, 'emprestimo_entrada',
     v_description, -v_amount_m, null, true
   ) returning id into v_destination_negotiation_id;
 
