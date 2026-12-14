@@ -16,6 +16,7 @@ import {allowsGroup,groupMode,validGroupMode,marketAdminGroups} from './infra/gr
 import {adminControl,guestPrepared,type ControlTarget} from './infra/admin-control.ts';
 import {whatsappControls} from './infra/whatsapp-controls.ts';
 import {minicampClient,minicampCommand,pendingCupBatch,type PendingCupEvent} from './minicamp/client.ts';
+import {getSomadorChannel,isSomadorChannelSubject,somadorMemberCommand,type NegotiationListStore} from './infra/somador-member.ts';
 import {cupQuestion} from './minicamp/question.ts';
 import {cupMediaFor,guestAnnouncementImage} from './minicamp/media.ts';
 import {orderMessages} from './minicamp/message-order.ts';
@@ -86,11 +87,31 @@ async function sendBotMessage(current:ReturnType<typeof makeWASocket>,recipient:
 }
 let phase='STARTING',stopping=false,attempt=0,timer:ReturnType<typeof setTimeout>|undefined,stable:ReturnType<typeof setTimeout>|undefined;
 let auth:Awaited<ReturnType<typeof vaultAuth>>,socket:ReturnType<typeof makeWASocket>|undefined;
+let authorizedGroupsReady:Promise<void>=Promise.resolve();
 const pairingReady=new WeakSet<object>();
 let queue=Promise.resolve();
 let banterReply:ReturnType<typeof createBanterReply>;
 const enabled=(module?:'resenha'|'minicamp')=>moduleEnabled(auth.data.controls,module);
 const inChannel=(group:string,module:'resenha'|'minicamp')=>auth.data.groups.includes(group)&&allowsGroup(auth.data.groupModes,group,module);
+const somadorNegotiationListStore:NegotiationListStore={
+ async remember(userId,groupId,ids,ttlMs){
+  auth.data.somadorNegotiationLists??=[];
+  const next={userId,groupId,ids:[...ids].slice(0,30),expiresAt:Date.now()+ttlMs};
+  auth.data.somadorNegotiationLists=auth.data.somadorNegotiationLists.filter(x=>x.userId!==userId||x.groupId!==groupId);
+  auth.data.somadorNegotiationLists.push(next);
+  await auth.save();
+ },
+ async get(userId,groupId){
+  const rows=auth.data.somadorNegotiationLists??[];
+  const selected=rows.find(x=>x.userId===userId&&x.groupId===groupId);
+  if(!selected||selected.expiresAt<=Date.now())return null;
+  return selected.ids;
+ },
+ async clear(userId,groupId){
+  auth.data.somadorNegotiationLists=(auth.data.somadorNegotiationLists??[]).filter(x=>x.userId!==userId||x.groupId!==groupId);
+  await auth.save();
+ },
+};
 async function connect(){
  if(stopping)return;phase='CONNECTING';
  const current=makeWASocket({auth:auth.state,logger:pino({level:'silent'}),syncFullHistory:syncFullWhatsAppHistory,markOnlineOnConnect:false,shouldSyncHistoryMessage:()=>syncFullWhatsAppHistory});socket=current;
@@ -99,7 +120,7 @@ async function connect(){
  current.ev.on('connection.update',u=>{
  if(socket!==current||stopping)return;
  if(u.qr){pairingReady.add(current);log('PAIRING_TRANSPORT_READY');}
- if(u.connection==='open'){phase='CONNECTED';log(phase);void marketTick();void loanJoinTick();stable=setTimeout(()=>{attempt=0;},60000);}
+ if(u.connection==='open'){phase='CONNECTED';log(phase);authorizedGroupsReady=restoreAuthorizedGroups(current).catch(()=>{log('AUTHORIZED_GROUP_RESTORE_FAILED');});void marketTick();void loanJoinTick();stable=setTimeout(()=>{attempt=0;},60000);}
  if(u.connection==='close'){
  if(stable)clearTimeout(stable);socket=undefined;
  const status=(u.lastDisconnect?.error as {output?:{statusCode?:number}}|undefined)?.output?.statusCode;
@@ -163,6 +184,38 @@ async function connect(){
  const group=message.key.remoteJid,id=message.key.id;if(stopping||!group||!id||message.key.fromMe)return;
  const body=extractMessageContent(message.message);const text=loanCommand((body?.conversation??body?.extendedTextMessage?.text??body?.imageMessage?.caption??'').trim());const context=body?.extendedTextMessage?.contextInfo??body?.imageMessage?.contextInfo;
  const participant=groupMessageParticipant(message.key as typeof message.key & {participantAlt?:string|null});
+ const somadorCommand=/^!(?:somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\s|$)/i.test(text);
+ if(somadorCommand&&event.type==='notify'&&group.endsWith('@g.us')&&cupApi&&participant){
+  await authorizedGroupsReady;
+  if(auth.data.groups.includes(group)){
+   const metadata=await current.groupMetadata(group).catch(()=>null);
+   if(metadata&&isSomadorChannelSubject(metadata.subject)){
+    const dedup=JSON.stringify([group,id,'somador']);
+    if(auth.data.seen.includes(dedup))return;
+    try{
+     const aliases=await cupAliases(participant,current);
+     const actor=await cupApi<{userId:string}>({action:'member-identity',group,aliases,name:message.pushName??'Participante'});
+     let mentionedUserId:string|null=null;
+     const mentionedJid=context?.mentionedJid?.[0];
+     if(mentionedJid){
+      const targetAliases=await cupAliases(mentionedJid,current);
+      const target=await cupApi<{userId:string}>({action:'member-identity',group,aliases:targetAliases,name:'Participante'});
+      mentionedUserId=target.userId;
+     }
+     const reply=await somadorMemberCommand(null,{
+      id:0,user_id:actor.userId,group_id:group,group_subject:metadata.subject,
+      message_id:id,body:text,mentioned_user_id:mentionedUserId,display_name:message.pushName??'Participante'
+     },somadorNegotiationListStore);
+     auth.data.seen.push(dedup);auth.data.seen=auth.data.seen.slice(-1000);await auth.save();
+     if(reply&&socket===current&&!stopping)await sendBotMessage(current,group,{text:reply});
+    }catch{
+     log('SOMADOR_MEMBER_COMMAND_RETRY');
+     await sendBotMessage(current,group,{text:'Não consegui consultar o Somador neste momento. Tente novamente em instantes.'}).catch(()=>undefined);
+    }
+    return;
+   }
+  }
+ }
  const windowDelivery=marketWindowCommandDelivery(event.type,text);
  if(windowDelivery==='retry'&&group.endsWith('@g.us')&&auth.data.groups.includes(group)){
   const receivedAt=Number(message.messageTimestamp)*1000;
@@ -711,6 +764,23 @@ async function cupAliases(jid:string,current:ReturnType<typeof makeWASocket>):Pr
  const n=jidNormalizedUser(jid);if(!/^[0-9]+@(lid|s\.whatsapp\.net)$/.test(n))throw Error('Unsupported identity');
  const other=n.endsWith('@lid')?await current.signalRepository.lidMapping.getPNForLID(n):await current.signalRepository.lidMapping.getLIDForPN(n);
  return [...new Set([n,...(other?[jidNormalizedUser(other)]:[])])];
+}
+async function restoreAuthorizedGroups(current:ReturnType<typeof makeWASocket>){
+ if(!cupApi||socket!==current)return;
+ const result=await cupApi<{groups:string[]}>({action:'authorized-groups'});
+ const groups=[...new Set((result.groups??[]).filter(g=>typeof g==='string'&&g.endsWith('@g.us')))];
+ const participating=await current.groupFetchAllParticipating();
+ auth.data.groups=groups;
+ auth.data.groupModes??={};
+ for(const group of groups){
+  const subject=participating[group]?.subject??'';
+  const channel=getSomadorChannel(subject);
+  if(channel==='resenha')auth.data.groupModes[group]='resenha';
+  else if(channel==='administracao-bot')auth.data.groupModes[group]='controle';
+  else if(!auth.data.groupModes[group])auth.data.groupModes[group]='minicamp';
+ }
+ await auth.save();
+ log('AUTHORIZED_GROUPS_RESTORED_'+groups.length);
 }
 async function configureCup(group:string,current:ReturnType<typeof makeWASocket>){
  if(configuredCups.has(group))return;
