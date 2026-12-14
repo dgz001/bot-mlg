@@ -14,7 +14,7 @@ const text=[
  '🏟️ Clube de destino: Porto',
  '💶 Valor do empréstimo: €10milhões',
  '🤝 Confirma o empréstimo?'
-].join('\\n');
+].join('\n');
 
 function event(){
  const parsed=parseWhatsAppMarketProposal(text)!;
