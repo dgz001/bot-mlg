@@ -26,7 +26,7 @@ export function extractCardPlayerName(text:string):string|null{
 
 export function resolveCardReading(caption:string,text:string,confidence:number,imageHash:string):CardReading{
  const written=cardWeekTier(caption),scanned=cardWeekTier(text);
- const standalone=[...text.split(/\r?\n/).map(line=>line.trim().toUpperCase()).filter(line=>/^[A-I]$/.test(line))];
+ const standalone=[...text.split(/\r?\n/).map(line=>line.trim().toUpperCase().replace(/^[^A-Z]+|[^A-Z]+$/g,'')).filter(line=>/^[A-I]$/.test(line))];
  const uniqueStandalone=[...new Set(standalone)];
  const standaloneWeek=confidence>=80&&uniqueStandalone.length===1?uniqueStandalone[0] as ExternalMarketTier:null;
  const detected=scanned??standaloneWeek;
