@@ -6,6 +6,7 @@ type InboxRow = {
   group_id: string;
   message_id: string;
   body: string;
+  mentioned_user_id?: string | null;
   display_name?: string | null;
 };
 type RosterItem = {
@@ -56,6 +57,8 @@ async function api(
   action: string,
   rosterNumber?: number,
   negotiationId?: string,
+  targetMemberId?: string,
+  actorIsAdmin = false,
 ): Promise<ApiReply> {
   if (!token || token.length < 32) {
     throw new Error('Integração do Somador ainda não configurada.');
@@ -71,6 +74,8 @@ async function api(
       action,
       roster_number: rosterNumber,
       negotiation_id: negotiationId,
+      target_member_id: targetMemberId,
+      actor_is_admin: actorIsAdmin,
     }),
     signal: AbortSignal.timeout(12_000),
   });
@@ -125,7 +130,7 @@ const helpText =
 export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<string | null> {
   const raw = row.body.trim();
   const match = raw.match(
-    /^!(somador|sou|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\s+(.*))?$/i,
+    /^!(somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\s+(.*))?$/i,
   );
   if (!match) return null;
 
@@ -139,6 +144,39 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   const argument = (match[2] ?? '').trim();
 
   if (command === 'ajuda') return hello(name) + helpText;
+
+  if (command === 'corrigir') {
+    if (!/^\\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
+      return hello(name) + 'Formato: !corrigir NÚMERO @membro. Exemplo: !corrigir 1 @pessoa.';
+    }
+    if (!row.mentioned_user_id) {
+      return hello(name) + 'Mencione a pessoa cujo vínculo será corrigido. Nenhum cadastro foi alterado.';
+    }
+    const permission = await pool.query(
+      `SELECT 1
+       FROM mlg_bot.admins a
+       JOIN mlg_bot.groups g ON g.id=a.group_id
+       WHERE a.user_id=$1 AND a.group_id=$2
+         AND g.authorized AND g.admins_configured
+         AND a.role IN ('owner','admin')
+       LIMIT 1`,
+      [row.user_id, row.group_id],
+    );
+    if (!permission.rows.length) {
+      return hello(name) + 'Esse comando é exclusivo dos ADMs oficiais da liga.';
+    }
+    let result: ApiReply;
+    try {
+      result = await api(row.user_id, 'correct', Number(argument), undefined, row.mentioned_user_id, true);
+    } catch (error) {
+      return hello(name) + (error instanceof Error ? error.message : 'Não foi possível corrigir o vínculo.');
+    }
+    if (!result.corrected || !result.club?.name) {
+      return hello(name) + 'Não consegui corrigir o vínculo. Confira se a pessoa e o clube estão corretos.';
+    }
+    return hello(name) + '✅ Vínculo corrigido: *' + result.club.name +
+      '* agora está associado à conta mencionada. A alteração ficou registrada na auditoria.';
+  }
 
   if (command === 'sou') {
     if (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
