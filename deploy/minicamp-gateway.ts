@@ -382,6 +382,13 @@ Deno.serve(async req=>{
    return {userId:await identity(q,body.aliases,body.name??'Participante')};
   });
  }
+ else if(body.action==='member-block-status'){
+  if(typeof body.userId!=='string'||!/^[0-9a-f-]{36}$/i.test(body.userId))throw Error('Invalid member id');
+  result=await db.transaction(async q=>{
+   const blocked=await q.query('SELECT 1 FROM mlg_bot.member_blocks WHERE user_id=$1 LIMIT 1',[body.userId]);
+   return {blocked:blocked.rows.length>0};
+  });
+ }
  else if(body.action==='authorized-groups'){
   result=await db.transaction(async q=>{
    const rows=await q.query('SELECT id FROM mlg_bot.groups WHERE authorized ORDER BY id');
