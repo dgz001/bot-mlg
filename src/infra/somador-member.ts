@@ -138,15 +138,21 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   const command = match[1]!.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const argument = (match[2] ?? '').trim();
 
+  if (command === 'ajuda') return hello(name) + helpText;
+
   if (command === 'sou') {
     if (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
       const result = await api(row.user_id, 'roster');
       return rosterMessage(result.roster ?? [], name);
     }
-    const result = await api(row.user_id, 'claim', Number(argument));
+    let result: ApiReply;
+    try {
+      result = await api(row.user_id, 'claim', Number(argument));
+    } catch (error) {
+      return hello(name) + (error instanceof Error ? error.message : 'Não consegui concluir a seleção. Procure a administração.');
+    }
     if (!result.claimed || !result.club?.name) {
-      return hello(name) + 'Não consegui concluir a seleção. ' +
-        (result.error ?? 'Confira o número e tente novamente.');
+      return hello(name) + 'Não consegui concluir a seleção. Confira o número e tente novamente.';
     }
     return hello(name) + '✅ Cadastro concluído! Sua conta agora está vinculada ao *' +
       result.club.name + '*.\n\n' + helpText;
@@ -161,7 +167,6 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   const clubName = state.club?.name ?? 'Seu clube';
   if (command === 'somador') return hello(name) + 'Seu clube cadastrado é *' + clubName + '*.' +
     '\n\n' + helpText;
-  if (command === 'ajuda') return hello(name) + helpText;
   if (command === 'cancelar' || command === 'negociacoes') {
     const result = await api(row.user_id, 'negotiations');
     const items = result.negotiations ?? [];
