@@ -11,8 +11,7 @@ import { processEvent, pgDatabase } from './infra/postgres.ts';
 import { reconnect } from './infra/security.ts';
 import { privateControl } from './infra/private-control.ts';
 import { cupQuestion } from './minicamp/question.ts';
-import { isSomadorChannelSubject } from './infra/somador-member.ts';
-import { somadorMemberCommand } from './infra/somador-member.ts';
+import { isSomadorChannelSubject, somadorMemberCommand } from './infra/somador-member.ts';
 
 process.umask(0o077);
 const account='secondary';
@@ -93,7 +92,11 @@ async function connect() {
         let text=content?.conversation ?? content?.extendedTextMessage?.text ?? '';
         if(!text || text.length>1000)continue;
         const somadorMessage=/^!(somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\s|$)/i.test(text.trim());
-        const groupSubject=somadorMessage ? (await current.groupMetadata(group)).subject.slice(0,100) : null;
+        let groupSubject:string|null=null;
+        if(somadorMessage) {
+          try { groupSubject=(await current.groupMetadata(group)).subject.slice(0,100); }
+          catch { groupSubject=null; }
+        }
         const allowed=await pool.query('SELECT 1 FROM mlg_bot.groups WHERE id=$1 AND authorized',[group]);
         if(!allowed.rowCount && !(somadorMessage && isSomadorChannelSubject(groupSubject)))continue;
         const question=cupQuestion(text);
