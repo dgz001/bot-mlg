@@ -43,16 +43,6 @@ const endpoint =
   'https://vitidrbvzxjdscdwblhx.supabase.co/functions/v1/somador-bot-member';
 const token = process.env.SOMADOR_BOT_TOKEN;
 
-export function normalizeSomadorMemberName(value: unknown): string {
-  if (typeof value !== 'string') return '';
-  return value.normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .replace(/\s+/g, ' ');
-}
-
 async function api(
   memberId: string,
   action: string,
@@ -91,7 +81,7 @@ function displayName(value: string | null | undefined): string {
 function hello(name: string): string {
   return '👋 Olá, ' + name + '!\n';
 }
-function rosterMessage(items: RosterItem[], name: string): string {
+export function formatSomadorRoster(items: RosterItem[], name: string): string {
   const list = items.map((item) =>
     item.roster_order + '. ' + item.club_name + ' — ' + item.whatsapp_name
   ).join('\n');
@@ -115,6 +105,7 @@ const limitLine = (label: string, used: unknown, max: unknown, remaining: unknow
 const helpText =
   '🤖 *COMANDOS DO SOMADOR MLG*\n' +
   '• !somador — abrir o menu do Somador\n' +
+  '• !sou 1 — cadastrar o clube escolhido na primeira utilização\n' +
   '• !saldo — consultar o saldo do seu clube\n' +
   '• !limites — consultar todos os limites\n' +
   '• !compras — limite de compras\n' +
@@ -125,7 +116,8 @@ const helpText =
   '• !negociacoes — listar suas negociações ativas\n' +
   '• !cancelar — mostrar a lista para cancelamento\n' +
   '• !cancelar 2 — cancelar a negociação número 2\n' +
-  '• !ajuda — mostrar esta lista\n\n' +
+  '• !ajuda — mostrar esta lista\n' +
+  '• !corrigir 1 @membro — corrigir um vínculo (ADM)\n\n' +
   'As consultas mostram somente os dados do clube vinculado à sua conta.';
 
 export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<string | null> {
@@ -182,7 +174,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   if (command === 'sou') {
     if (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
       const result = await api(row.user_id, 'roster');
-      return rosterMessage(result.roster ?? [], name);
+      return formatSomadorRoster(result.roster ?? [], name);
     }
     let result: ApiReply;
     try {
@@ -200,7 +192,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   const state = await api(row.user_id, 'status');
   if (!state.registered) {
     const roster = state.roster?.length ? state.roster : (await api(row.user_id, 'roster')).roster ?? [];
-    return rosterMessage(roster, name);
+    return formatSomadorRoster(roster, name);
   }
 
   const clubName = state.club?.name ?? 'Seu clube';
