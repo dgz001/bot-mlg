@@ -122,6 +122,34 @@ const helpText =
   '• !corrigir 1 @membro — corrigir um vínculo (ADM)\n\n' +
   'As consultas mostram somente os dados do clube vinculado à sua conta.';
 
+async function rememberNegotiationList(pool: Pool, row: InboxRow, items: Negotiation[]): Promise<void> {
+  const ids = items.slice(0, 30).map((item) => item.id);
+  await pool.query(
+    `INSERT INTO mlg_bot.somador_negotiation_lists
+      (user_id, group_id, negotiation_ids, updated_at, expires_at)
+     VALUES ($1, $2, $3::jsonb, now(), now() + interval '5 minutes')
+     ON CONFLICT (user_id, group_id) DO UPDATE
+       SET negotiation_ids=EXCLUDED.negotiation_ids,
+           updated_at=now(),
+           expires_at=EXCLUDED.expires_at`,
+    [row.user_id, row.group_id, JSON.stringify(ids)],
+  );
+}
+
+function formatNegotiations(name: string, clubName: string, items: Negotiation[], note = ''): string {
+  if (!items.length) {
+    return hello(name) + (note ? note + '\\n' : '') +
+      '📋 Não há negociações ativas vinculadas ao seu clube.';
+  }
+  const list = items.slice(0, 30).map((negotiation, index) =>
+    (index + 1) + '. ' + negotiation.type.toUpperCase() + ' · ' +
+    negotiation.description + ' · €' + money(negotiation.value)
+  ).join('\\n');
+  return hello(name) + (note ? note + '\\n' : '') +
+    '📋 *NEGOCIAÇÕES ATIVAS · ' + clubName + '*\\n' + list +
+    '\\n\\nPara cancelar, envie *!cancelar NÚMERO*. A seleção vale por 5 minutos.';
+}
+
 export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<string | null> {
   const raw = row.body.trim();
   const match = raw.match(
@@ -200,30 +228,65 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   const clubName = state.club?.name ?? 'Seu clube';
   if (command === 'somador') return hello(name) + 'Seu clube cadastrado é *' + clubName + '*.' +
     '\n\n' + helpText;
-  if (command === 'cancelar' || command === 'negociacoes') {
+  if (command === 'negociacoes' || (command === 'cancelar' && !argument)) {
     const result = await api(row.user_id, 'negotiations');
     const items = result.negotiations ?? [];
-    if (command === 'negociacoes' || !argument) {
-      if (!items.length) return hello(name) + '📋 Não há negociações ativas vinculadas ao seu clube.';
-      const list = items.slice(0, 30).map((negotiation, index) =>
-        (index + 1) + '. ' + negotiation.type.toUpperCase() + ' · ' +
-        negotiation.description + ' · €' + money(negotiation.value)
-      ).join('\n');
-      return hello(name) + '📋 *NEGOCIAÇÕES ATIVAS · ' + clubName + '*\n' + list +
-        '\n\nPara cancelar, envie *!cancelar NÚMERO*. O Somador valida novamente a negociação.';
-    }
-    if (!/^\d{1,2}$/.test(argument)) {
+    await rememberNegotiationList(pool, row, items);
+    return formatNegotiations(name, clubName, items);
+  }
+
+  if (command === 'cancelar') {
+    if (!/^\\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 30) {
       return hello(name) + 'Formato: !cancelar 1. Consulte !negociacoes para ver a numeração.';
     }
-    const selected = items[Number(argument) - 1];
-    if (!selected) return hello(name) + 'Número inválido ou negociação não está mais ativa. Consulte !negociacoes novamente.';
-    const done = await api(row.user_id, 'cancel', undefined, selected.id);
-    if (!done.cancelled) return hello(name) + 'O Somador não confirmou o cancelamento. Atualize !negociacoes e tente novamente.';
-    return hello(name) + '✅ *NEGOCIAÇÃO CANCELADA*\n' +
-      (done.negotiation?.type?.toUpperCase() ?? selected.type) + ' · ' +
-      (done.negotiation?.description ?? selected.description) +
-      '\nValor: €' + money(done.negotiation?.value ?? selected.value) +
-      '\n\nO saldo e os limites serão recalculados pelo Somador.';
+
+    const snapshot = await pool.query<{ negotiation_ids: string[] }>(
+      `SELECT negotiation_ids
+       FROM mlg_bot.somador_negotiation_lists
+       WHERE user_id=$1 AND group_id=$2 AND expires_at>now()`,
+      [row.user_id, row.group_id],
+    );
+    const selectedId = snapshot.rows[0]?.negotiation_ids?.[Number(argument) - 1];
+    if (!selectedId) {
+      const refreshed = await api(row.user_id, 'negotiations');
+      const items = refreshed.negotiations ?? [];
+      await rememberNegotiationList(pool, row, items);
+      return formatNegotiations(
+        name,
+        clubName,
+        items,
+        'A lista anterior não estava disponível ou expirou. Não cancelei nada; selecione novamente.',
+      );
+    }
+
+    const fresh = await api(row.user_id, 'negotiations');
+    const currentSelection = (fresh.negotiations ?? []).find((item) => item.id === selectedId);
+    if (!currentSelection) {
+      const items = fresh.negotiations ?? [];
+      await rememberNegotiationList(pool, row, items);
+      return formatNegotiations(
+        name,
+        clubName,
+        items,
+        'A negociação selecionada mudou ou já não está ativa. Não cancelei outro item; confira a lista atualizada.',
+      );
+    }
+
+    const done = await api(row.user_id, 'cancel', undefined, selectedId);
+    await pool.query(
+      `UPDATE mlg_bot.somador_negotiation_lists
+       SET negotiation_ids='[]'::jsonb, updated_at=now(), expires_at=now()
+       WHERE user_id=$1 AND group_id=$2`,
+      [row.user_id, row.group_id],
+    );
+    if (!done.cancelled) {
+      return hello(name) + 'O Somador não confirmou o cancelamento. Consulte !negociacoes para atualizar a lista.';
+    }
+    return hello(name) + '✅ *NEGOCIAÇÃO CANCELADA*\\n' +
+      (done.negotiation?.type?.toUpperCase() ?? currentSelection.type) + ' · ' +
+      (done.negotiation?.description ?? currentSelection.description) +
+      '\\nValor: €' + money(done.negotiation?.value ?? currentSelection.value) +
+      '\\n\\nO saldo e os limites serão recalculados pelo Somador.';
   }
 
   const data = await api(row.user_id, 'summary');
