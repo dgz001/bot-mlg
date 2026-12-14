@@ -148,6 +148,7 @@ const helpText =
   'As consultas mostram somente os dados do clube vinculado à sua conta.';
 
 export type NegotiationListStore = {
+  isBlocked(userId: string): Promise<boolean>;
   remember(userId: string, groupId: string, ids: string[], ttlMs: number): Promise<void>;
   get(userId: string, groupId: string): Promise<string[] | null>;
   clear(userId: string, groupId: string): Promise<void>;
@@ -208,8 +209,12 @@ export async function somadorMemberCommand(
     return hello(name) + 'Os comandos do Somador estão disponíveis somente nos grupos *Resenha* e *Administração Bot*.';
   }
 
-  const blocked = await pool.query('SELECT 1 FROM mlg_bot.member_blocks WHERE user_id=$1', [row.user_id]);
-  if (blocked.rows.length) {
+  const isBlocked = store
+    ? await store.isBlocked(row.user_id)
+    : pool
+      ? (await pool.query('SELECT 1 FROM mlg_bot.member_blocks WHERE user_id=$1', [row.user_id])).rows.length > 0
+      : false;
+  if (isBlocked) {
     return 'Sua conta está bloqueada para comandos do bot. Procure a administração da liga.';
   }
 
