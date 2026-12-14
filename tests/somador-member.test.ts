@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Pool } from 'pg';
 import {
   formatSomadorRoster,
+  formatNegotiations,
   somadorMemberCommand,
 } from '../src/infra/somador-member.ts';
 
@@ -50,6 +51,17 @@ test('lista do Somador apresenta os 26 clubes e seus responsáveis por número',
   assert.match(message, /19\. BARCELONA — D\. Lukas\.s/);
   assert.match(message, /26\. OLYMPIQUE DE MARSEILLE — Van Pereira/);
   assert.match(message, /!sou 1/);
+});
+
+test('lista de negociações mantém a numeração e informa a validade da seleção', () => {
+  const message = formatNegotiations('Vinícius', 'PORTO', [
+    { id: 'neg-1', type: 'compra', description: 'Atacante', value: 20, created_at: '2026-12-14' },
+    { id: 'neg-2', type: 'venda', description: 'Zagueiro', value: 15, created_at: '2026-12-14' },
+  ]);
+
+  assert.match(message, /1\\. COMPRA · Atacante/);
+  assert.match(message, /2\\. VENDA · Zagueiro/);
+  assert.match(message, /5 minutos/);
 });
 
 test('!ajuda responde cordialmente e lista consultas e cadastro do Somador', async () => {
