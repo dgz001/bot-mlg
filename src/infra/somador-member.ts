@@ -83,16 +83,16 @@ function displayName(value: string | null | undefined): string {
   return (value ?? '').replace(/^~+/, '').trim().slice(0, 60) || 'participante';
 }
 function hello(name: string): string {
-  return '👋 Olá, ' + name + '!\\n';
+  return '👋 Olá, ' + name + '!\n';
 }
 function rosterMessage(items: RosterItem[], name: string): string {
   const list = items.map((item) =>
     item.roster_order + '. ' + item.club_name + ' — ' + item.whatsapp_name
-  ).join('\\n');
+  ).join('\n');
   return hello(name) +
-    'Para liberar suas consultas, escolha o clube que você comanda.\\n\\n' +
-    '*LISTA DE CLUBES MLG*\\n' + list +
-    '\\n\\nResponda no formato *!sou NÚMERO*.\\nExemplo: *!sou 1* para selecionar Porto.\\n' +
+    'Para liberar suas consultas, escolha o clube que você comanda.\n\n' +
+    '*LISTA DE CLUBES MLG*\n' + list +
+    '\n\nResponda no formato *!sou NÚMERO*.\nExemplo: *!sou 1* para selecionar Porto.\n' +
     'Essa escolha será vinculada à sua conta do WhatsApp e não precisará ser repetida.';
 }
 const money = (value: unknown): string => {
@@ -107,19 +107,19 @@ const limitLine = (label: string, used: unknown, max: unknown, remaining: unknow
   ' utilizados · ' + (remaining ?? 0) + ' restante(s)';
 
 const helpText =
-  '🤖 *COMANDOS DO SOMADOR MLG*\\n' +
-  '• !somador — abrir o menu do Somador\\n' +
-  '• !saldo — consultar o saldo do seu clube\\n' +
-  '• !limites — consultar todos os limites\\n' +
-  '• !compras — limite de compras\\n' +
-  '• !vendas — limite de vendas\\n' +
-  '• !trocas — limite de trocas\\n' +
-  '• !emprestimos — limite de empréstimos\\n' +
-  '• !punição — consultar punição ativa\\n' +
-  '• !negociacoes — listar suas negociações ativas\\n' +
-  '• !cancelar — mostrar a lista para cancelamento\\n' +
-  '• !cancelar 2 — cancelar a negociação número 2\\n' +
-  '• !ajuda — mostrar esta lista\\n\\n' +
+  '🤖 *COMANDOS DO SOMADOR MLG*\n' +
+  '• !somador — abrir o menu do Somador\n' +
+  '• !saldo — consultar o saldo do seu clube\n' +
+  '• !limites — consultar todos os limites\n' +
+  '• !compras — limite de compras\n' +
+  '• !vendas — limite de vendas\n' +
+  '• !trocas — limite de trocas\n' +
+  '• !emprestimos — limite de empréstimos\n' +
+  '• !punição — consultar punição ativa\n' +
+  '• !negociacoes — listar suas negociações ativas\n' +
+  '• !cancelar — mostrar a lista para cancelamento\n' +
+  '• !cancelar 2 — cancelar a negociação número 2\n' +
+  '• !ajuda — mostrar esta lista\n\n' +
   'As consultas mostram somente os dados do clube vinculado à sua conta.';
 
 export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<string | null> {
@@ -149,7 +149,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
         (result.error ?? 'Confira o número e tente novamente.');
     }
     return hello(name) + '✅ Cadastro concluído! Sua conta agora está vinculada ao *' +
-      result.club.name + '*.\\n\\n' + helpText;
+      result.club.name + '*.\n\n' + helpText;
   }
 
   const state = await api(row.user_id, 'status');
@@ -160,7 +160,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
 
   const clubName = state.club?.name ?? 'Seu clube';
   if (command === 'somador') return hello(name) + 'Seu clube cadastrado é *' + clubName + '*.' +
-    '\\n\\n' + helpText;
+    '\n\n' + helpText;
   if (command === 'ajuda') return hello(name) + helpText;
   if (command === 'cancelar' || command === 'negociacoes') {
     const result = await api(row.user_id, 'negotiations');
@@ -170,9 +170,9 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
       const list = items.slice(0, 30).map((negotiation, index) =>
         (index + 1) + '. ' + negotiation.type.toUpperCase() + ' · ' +
         negotiation.description + ' · €' + money(negotiation.value)
-      ).join('\\n');
-      return hello(name) + '📋 *NEGOCIAÇÕES ATIVAS · ' + clubName + '*\\n' + list +
-        '\\n\\nPara cancelar, envie *!cancelar NÚMERO*. O Somador valida novamente a negociação.';
+      ).join('\n');
+      return hello(name) + '📋 *NEGOCIAÇÕES ATIVAS · ' + clubName + '*\n' + list +
+        '\n\nPara cancelar, envie *!cancelar NÚMERO*. O Somador valida novamente a negociação.';
     }
     if (!/^\d{1,2}$/.test(argument)) {
       return hello(name) + 'Formato: !cancelar 1. Consulte !negociacoes para ver a numeração.';
@@ -181,23 +181,23 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
     if (!selected) return hello(name) + 'Número inválido ou negociação não está mais ativa. Consulte !negociacoes novamente.';
     const done = await api(row.user_id, 'cancel', undefined, selected.id);
     if (!done.cancelled) return hello(name) + 'O Somador não confirmou o cancelamento. Atualize !negociacoes e tente novamente.';
-    return hello(name) + '✅ *NEGOCIAÇÃO CANCELADA*\\n' +
+    return hello(name) + '✅ *NEGOCIAÇÃO CANCELADA*\n' +
       (done.negotiation?.type?.toUpperCase() ?? selected.type) + ' · ' +
       (done.negotiation?.description ?? selected.description) +
-      '\\nValor: €' + money(done.negotiation?.value ?? selected.value) +
-      '\\n\\nO saldo e os limites serão recalculados pelo Somador.';
+      '\nValor: €' + money(done.negotiation?.value ?? selected.value) +
+      '\n\nO saldo e os limites serão recalculados pelo Somador.';
   }
 
   const data = await api(row.user_id, 'summary');
   const limits = data.limits ?? {};
   if (command === 'saldo') {
-    return hello(name) + '💶 *SALDO · ' + clubName + '*\\nSaldo atual: €' +
-      money(data.balance) + (data.financial_alert ? '\\n⚠️ ' + data.financial_alert : '');
+    return hello(name) + '💶 *SALDO · ' + clubName + '*\nSaldo atual: €' +
+      money(data.balance) + (data.financial_alert ? '\n⚠️ ' + data.financial_alert : '');
   }
   if (command === 'punicao') {
     return limits.transfer_banned
-      ? hello(name) + '⛔ *PUNIÇÃO ATIVA · ' + clubName + '*\\nMotivo: ' +
-          String(limits.ban_reason ?? 'Não informado') + '\\nDesde: ' +
+      ? hello(name) + '⛔ *PUNIÇÃO ATIVA · ' + clubName + '*\nMotivo: ' +
+          String(limits.ban_reason ?? 'Não informado') + '\nDesde: ' +
           String(limits.ban_created_at ?? '—')
       : hello(name) + '✅ ' + clubName + ': nenhuma punição de transferências ativa.';
   }
@@ -219,7 +219,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
 
   return hello(name) + '📊 *' +
     (command === 'limites' ? 'LIMITES DE TRANSFERÊNCIA' : command.toUpperCase()) +
-    ' · ' + clubName + '*\\n' + rows.join('\\n') +
-    (limits.transfer_banned ? '\\n\\n⛔ PUNIÇÃO ATIVA: ' +
+    ' · ' + clubName + '*\n' + rows.join('\n') +
+    (limits.transfer_banned ? '\n\n⛔ PUNIÇÃO ATIVA: ' +
       String(limits.ban_reason ?? 'consulte a administração') : '');
 }
