@@ -20,6 +20,7 @@ export function confirmedLoanRegistration(event:MarketEvent,response:MarketRespo
  if(event.parsed.issues.length)throw Error('A proposta possui campos pendentes: '+event.parsed.issues.join('; '));
  if(response.decision!=='positive'||response.proposalMessageId!==event.messageId)throw Error('A confirmação não está vinculada à proposta.');
  if(!event.participant||!response.participant||event.participant===response.participant)throw Error('O remetente da proposta e quem confirma precisam ser participantes diferentes.');
+ if(!event.expectedReceiverJid)throw Error('O destinatário da proposta não foi identificado por menção explícita.');
  if(!event.parsed.origin||!event.parsed.destination||event.parsed.origin===event.parsed.destination)throw Error('Clubes de origem e destino inválidos.');
  if(event.parsed.playersFrom.length!==1)throw Error('O empréstimo deve conter exatamente um jogador.');
  if(!event.parsed.amountEuros||BigInt(event.parsed.amountEuros)<=0n)throw Error('Valor do empréstimo inválido.');
