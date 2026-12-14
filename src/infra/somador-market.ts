@@ -18,7 +18,7 @@ export type ConfirmedLoanRegistration = {
 export function confirmedLoanRegistration(event:MarketEvent,response:MarketResponse):ConfirmedLoanRegistration{
  if(event.parsed.kind!=='loan')throw Error('A proposta não é um empréstimo.');
  if(event.parsed.issues.length)throw Error('A proposta possui campos pendentes: '+event.parsed.issues.join('; '));
- if(response.decision!=='positive'||response.proposalMessageId!==event.messageId)throw Error('A confirmação não está vinculada à proposta.');
+ if(response.decision!=='positive'||response.proposalMessageId!==event.messageId||response.group!==event.group)throw Error('A confirmação não está vinculada à proposta.');
  if(!event.participant||!response.participant||event.participant===response.participant)throw Error('O remetente da proposta e quem confirma precisam ser participantes diferentes.');
  if(!event.expectedReceiverJid)throw Error('O destinatário da proposta não foi identificado por menção explícita.');
  if(!event.parsed.origin||!event.parsed.destination||event.parsed.origin===event.parsed.destination)throw Error('Clubes de origem e destino inválidos.');
