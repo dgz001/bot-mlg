@@ -113,9 +113,11 @@ const negotiation = {
 
 test('reconhece apenas Resenha e Administração Bot, ignorando acentos e sufixos', () => {
   assert.equal(getSomadorChannel('Resenha'), 'resenha');
-  assert.equal(getSomadorChannel('Resenha 🔥 DMC Star'), 'resenha');
+  assert.equal(getSomadorChannel('Resenha DMC Star'), 'resenha');
+  assert.equal(getSomadorChannel('Resenha - geral'), null);
   assert.equal(getSomadorChannel('Administração Bot'), 'administracao-bot');
-  assert.equal(getSomadorChannel('Administração Bot | DMC Star'), 'administracao-bot');
+  assert.equal(getSomadorChannel('Administração Bot DMC Star'), 'administracao-bot');
+  assert.equal(getSomadorChannel('Administração Bot geral'), null);
   assert.equal(getSomadorChannel('Geral MLG'), null);
   assert.equal(isSomadorChannelSubject('Administração Bot - DMC Star'), true);
   assert.equal(isSomadorChannelSubject('Geral MLG'), false);
