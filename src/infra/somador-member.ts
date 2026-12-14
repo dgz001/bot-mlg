@@ -37,7 +37,6 @@ type ApiReply = {
   cancelled?: boolean;
   corrected?: boolean;
   negotiation?: Negotiation & { cancelled_by_label?: string | null; cancelled_via?: string | null };
-  negotiation?: Negotiation;
   member?: { name?: string; is_admin?: boolean };
 };
 
@@ -86,11 +85,11 @@ export type SomadorChannel = 'resenha' | 'administracao-bot';
 export function getSomadorChannel(subject: string | null | undefined): SomadorChannel | null {
   const normalized = (subject ?? '')
     .normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-    .replace(/\\s+/g, ' ');
+    .replace(/\s+/g, ' ');
 
   if (normalized === 'resenha' || normalized.startsWith('resenha ')) return 'resenha';
   if (normalized === 'administracao bot' || normalized.startsWith('administracao bot ')) {
