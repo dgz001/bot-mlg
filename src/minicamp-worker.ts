@@ -97,8 +97,10 @@ async function connect() {
           try { groupSubject=(await current.groupMetadata(group)).subject.slice(0,100); }
           catch { groupSubject=null; }
         }
+        const somadorChannel=isSomadorChannelSubject(groupSubject);
+        if(somadorMessage && !somadorChannel && !/^!ajuda(?:\\s|$)/i.test(text.trim()))continue;
         const allowed=await pool.query('SELECT 1 FROM mlg_bot.groups WHERE id=$1 AND authorized',[group]);
-        if(!allowed.rowCount && !(somadorMessage && isSomadorChannelSubject(groupSubject)))continue;
+        if(!allowed.rowCount && !(somadorMessage && somadorChannel))continue;
         const question=cupQuestion(text);
         if(!text.startsWith('!') && !/^[123]$/.test(text) && !question)continue;
         if(question)text=question;
