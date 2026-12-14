@@ -3,8 +3,8 @@ export type ExternalMarketTier = "A"|"B"|"C"|"D"|"E"|"F"|"G"|"H"|"I";
 export type PricedExternalMarketTier = keyof typeof EXTERNAL_MARKET_PRICES;
 
 export function cardWeekTier(text: string): ExternalMarketTier | null {
- const normalized=text.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toUpperCase();
- const matches=[...normalized.matchAll(/\\b(?:SEMANA|CATEGORIA|WEEK)(?:\\s+DA\\s+CARTA)?\\s*[:\\-]?\\s*([A-I])\\b/g)].map(m=>m[1] as ExternalMarketTier);
+ const normalized=text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+ const matches=[...normalized.matchAll(/\b(?:SEMANA|CATEGORIA|WEEK)(?:\s+DA\s+CARTA)?\s*[:\-]?\s*([A-I])\b/g)].map(m=>m[1] as ExternalMarketTier);
  return matches.length && new Set(matches).size===1 ? matches[0]! : null;
 }
 export function externalPlayerPrice(tier: unknown): number {
