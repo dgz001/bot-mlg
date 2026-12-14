@@ -14,7 +14,7 @@ type RosterItem = {
   whatsapp_name: string;
   club_name: string;
 };
-type Negotiation = {
+export type Negotiation = {
   id: string;
   type: string;
   description: string;
@@ -136,7 +136,7 @@ async function rememberNegotiationList(pool: Pool, row: InboxRow, items: Negotia
   );
 }
 
-function formatNegotiations(name: string, clubName: string, items: Negotiation[], note = ''): string {
+export function formatNegotiations(name: string, clubName: string, items: Negotiation[], note = ''): string {
   if (!items.length) {
     return hello(name) + (note ? note + '\n' : '') +
       '📋 Não há negociações ativas vinculadas ao seu clube.';
