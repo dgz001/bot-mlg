@@ -16,6 +16,8 @@ export type MigrationStage =
   | 'migration_024'
   | 'migration_025_check'
   | 'migration_025'
+  | 'migration_026_check'
+  | 'migration_026'
   | 'application_role'
   | 'permissions';
 
@@ -168,6 +170,16 @@ export async function migrate(env: NodeJS.ProcessEnv = process.env) {
     if (!negotiationSelection.rowCount) {
       stage = 'migration_025';
       const sql = await readFile(new URL('../migrations/025_somador_negotiation_selection.sql', import.meta.url), 'utf8');
+      await client.query(sql);
+    }
+
+    stage = 'migration_026_check';
+    const somadorChannelScope = await client.query(
+      'SELECT 1 FROM mlg_bot.schema_migrations WHERE version = 26',
+    );
+    if (!somadorChannelScope.rowCount) {
+      stage = 'migration_026';
+      const sql = await readFile(new URL('../migrations/026_somador_channel_scope.sql', import.meta.url), 'utf8');
       await client.query(sql);
     }
 
