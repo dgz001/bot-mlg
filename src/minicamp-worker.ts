@@ -11,6 +11,7 @@ import { processEvent, pgDatabase } from './infra/postgres.ts';
 import { reconnect } from './infra/security.ts';
 import { privateControl } from './infra/private-control.ts';
 import { cupQuestion } from './minicamp/question.ts';
+import { somadorMemberCommand } from './infra/somador-member.ts';
 
 process.umask(0o077);
 const account='secondary';
@@ -131,6 +132,8 @@ async function tick() {
     const rows=await pool.query("SELECT * FROM mlg_bot.inbox WHERE status='pending' ORDER BY id LIMIT 10");
     for(const row of rows.rows) {
       try {
+        const somadorReply = await somadorMemberCommand(pool,row);
+        if (somadorReply !== null) { await finishSpecial(row,somadorReply); continue; }
         await processEvent(pgDatabase(pool),{id:row.message_id,groupId:row.group_id,userId:row.user_id,name:row.display_name,text:row.body,at:Number(row.received_at)});
         await pool.query("UPDATE mlg_bot.inbox SET status='done',body='' WHERE id=$1",[row.id]);
       } catch(error) {
