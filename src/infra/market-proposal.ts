@@ -16,7 +16,7 @@ export function parseWhatsAppEuros(text: string): string {
   if (result < 0n || result > 1000000000000n) throw Error("Valor fora do limite permitido.");
   return result.toString();
 }
-export function parseWhatsAppMarketProposal(text: string): WhatsAppMarketProposal | null {
+export function parseWhatsAppMarketProposal(text: string, options: { allowMissingPlayerForCard?: boolean } = {}): WhatsAppMarketProposal | null {
   if (isWhatsAppMarketProposalTooLong(text)) throw Error("Proposta maior que o limite permitido.");
   const lines = clean(text).split(/\r?\n/).map(line => line.replace(/\*/g, "").trim());
   const header = lines.slice(0,4).map(marketTextKey).join(" ");
@@ -39,10 +39,15 @@ export function parseWhatsAppMarketProposal(text: string): WhatsAppMarketProposa
   const playersFrom = list(pick("jogador", "jogadores", "jogador de origem", "jogadores de origem", "jogador origem", "jogadores origem", "envia"));
   // Empty forms and placeholders are teaching material, never batch entries.
   const placeholder=(value:string)=>!value||/^(?:clube|jogador|nome|origem|destino|exemplo|xxx|preencher|seu clube|nome do clube|nome do jogador)$/.test(marketTextKey(value))||/[<>\[\]_]/.test(value);
-  if(placeholder(origin)||placeholder(destination)||!playersFrom.length||playersFrom.some(placeholder))return null;
+  const declared=marketTextKey(pick("tipo de compra", "tipo da compra", "tipo de negociacao"));
+  const externalOrigin=/^(?:externo|externa|fora da mlg|fora da liga|agente livre|agentes livres|mercado externo)$/.test(marketTextKey(origin));
+  const external=externalOrigin||/\\bexterna\\b/.test(header)||['externa','externo','compra externa'].includes(declared);
+  const internal=/\\binterna\\b/.test(header)||['interna','interno','entre clubes','compra interna'].includes(declared);
+  const missingPlayerForCard=options.allowMissingPlayerForCard===true&&kind==='transfer'&&external&&!playersFrom.length;
+  if(placeholder(origin)||placeholder(destination)||(!playersFrom.length&&!missingPlayerForCard)||playersFrom.some(placeholder))return null;
   const playersTo = kind === "trade" ? list(pick("jogador de destino", "jogadores de destino", "jogador destino", "jogadores destino", "jogador da troca", "jogadores da troca", "jogador de troca", "em troca de")) : [];
   if (!origin || !destination || marketTextKey(origin) === marketTextKey(destination)) issues.push("Informe dois clubes diferentes.");
-  if (!playersFrom.length || (kind === "trade" && !playersTo.length)) issues.push("Faltam jogadores de um dos lados.");
+  if ((!playersFrom.length&&!missingPlayerForCard) || (kind === "trade" && !playersTo.length)) issues.push("Faltam jogadores de um dos lados.");
   if (playersFrom.length > 12 || playersTo.length > 12) issues.push("Limite de 12 jogadores por lado.");
   const money = pick("valor da transferencia", "valor da transferencias", "valor", "valor da troca", "valor do emprestimo", "valor de emprestimo", "valor da negociacao", "valor da venda");
   let amountEuros: string | null = kind === "trade" && !money ? "0" : null;
