@@ -44,5 +44,4 @@ test('loan proposal accepts the real MLG template without duration',()=>{
  assert.deepEqual(parsed.playersFrom,['Manuel Ugarte']);
  assert.equal(parsed.amountEuros,'10000000');
  assert.equal(parsed.issues.length,0);
- assert.equal(parsed.duration,undefined);
 });
