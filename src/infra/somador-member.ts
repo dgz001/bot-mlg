@@ -33,6 +33,7 @@ type ApiReply = {
   limits?: Record<string, unknown>;
   negotiations?: Negotiation[];
   cancelled?: boolean;
+  corrected?: boolean;
   negotiation?: Negotiation;
   member?: { name?: string; is_admin?: boolean };
 };
@@ -146,7 +147,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   if (command === 'ajuda') return hello(name) + helpText;
 
   if (command === 'corrigir') {
-    if (!/^\\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
+    if (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
       return hello(name) + 'Formato: !corrigir NÚMERO @membro. Exemplo: !corrigir 1 @pessoa.';
     }
     if (!row.mentioned_user_id) {
