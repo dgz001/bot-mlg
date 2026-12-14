@@ -50,6 +50,7 @@ async function api(
   negotiationId?: string,
   targetMemberId?: string,
   actorIsAdmin = false,
+  actorName?: string,
 ): Promise<ApiReply> {
   if (!token || token.length < 32) {
     throw new Error('Integração do Somador ainda não configurada.');
@@ -67,6 +68,7 @@ async function api(
       negotiation_id: negotiationId,
       target_member_id: targetMemberId,
       actor_is_admin: actorIsAdmin,
+      actor_name: actorName,
     }),
     signal: AbortSignal.timeout(12_000),
   });
@@ -160,7 +162,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
     }
     let result: ApiReply;
     try {
-      result = await api(row.user_id, 'correct', Number(argument), undefined, row.mentioned_user_id, true);
+      result = await api(row.user_id, 'correct', Number(argument), undefined, row.mentioned_user_id, true, name);
     } catch (error) {
       return hello(name) + (error instanceof Error ? error.message : 'Não foi possível corrigir o vínculo.');
     }
@@ -240,13 +242,13 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
 
   const rows = command === 'limites'
     ? [
-        limitLine('Compras', limits.purchases_used, limits.purchases_limit, limits.purchases_available_including_swap_conversion),
+        limitLine('Compras', limits.purchases_used, Number(limits.purchases_used ?? 0) + Number(limits.purchases_available_including_swap_conversion ?? 0), limits.purchases_available_including_swap_conversion),
         limitLine('Vendas', limits.sales_used, limits.sales_limit, limits.sales_remaining),
         limitLine('Trocas', limits.swaps_used, limits.swaps_limit, limits.swaps_remaining),
         limitLine('Empréstimos', limits.loans_used, limits.loans_limit, limits.loans_remaining),
       ]
     : command === 'compras'
-      ? [limitLine('Compras', limits.purchases_used, limits.purchases_limit, limits.purchases_available_including_swap_conversion)]
+      ? [limitLine('Compras', limits.purchases_used, Number(limits.purchases_used ?? 0) + Number(limits.purchases_available_including_swap_conversion ?? 0), limits.purchases_available_including_swap_conversion)]
       : command === 'vendas'
         ? [limitLine('Vendas', limits.sales_used, limits.sales_limit, limits.sales_remaining)]
         : command === 'trocas'
