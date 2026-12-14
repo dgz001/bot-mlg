@@ -13,6 +13,7 @@ type RosterItem = {
   roster_order: number;
   whatsapp_name: string;
   club_name: string;
+  available?: boolean;
 };
 export type Negotiation = {
   id: string;
@@ -85,7 +86,7 @@ function hello(name: string): string {
 }
 export function formatSomadorRoster(items: RosterItem[], name: string): string {
   const list = items.map((item) =>
-    item.roster_order + '. ' + item.club_name + ' — ' + item.whatsapp_name
+    item.roster_order + '. ' + item.club_name + ' — ' + item.whatsapp_name + (item.available === false ? ' · já vinculado' : ' · disponível')
   ).join('\n');
   return hello(name) +
     'Para liberar suas consultas, escolha o clube que você comanda.\n\n' +
