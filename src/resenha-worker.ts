@@ -89,6 +89,23 @@ async function syncConfirmedSomadorLoans(groups:string[]){
    }
    continue;
   }
+  const expectedReceiver=event.expectedReceiverJid;
+  if(!expectedReceiver){
+   const reason='A proposta não identifica por menção explícita quem deve receber o jogador. O lançamento automático foi bloqueado.';
+   event.somadorRegistration={status:'blocked',lastError:reason};
+   await auth.save();
+   if(current&&groups.length)for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ EMPRÉSTIMO NÃO LANÇADO NO SOMADOR\nProtocolo: '+(event.ticketId??event.messageId)+'\n'+reason});}catch{}
+   continue;
+  }
+  const expectedAliases=await cupAliases(expectedReceiver,current).catch(()=>[expectedReceiver]);
+  const confirmerAliases=await cupAliases(confirmers[0]!.participant,current).catch(()=>[confirmers[0]!.participant]);
+  if(!expectedAliases.some(alias=>confirmerAliases.includes(alias))){
+   const reason='A confirmação não veio do participante indicado como destinatário do empréstimo. O lançamento foi bloqueado para revisão dos ADMs.';
+   event.somadorRegistration={status:'blocked',lastError:reason};
+   await auth.save();
+   if(current&&groups.length)for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ EMPRÉSTIMO NÃO LANÇADO NO SOMADOR\nProtocolo: '+(event.ticketId??event.messageId)+'\n'+reason});}catch{}
+   continue;
+  }
   let payload;
   try{payload=confirmedLoanRegistration(event,confirmers[0]!);}
   catch(error){
@@ -386,6 +403,13 @@ async function connect(){
   const channels:MarketChannel[]=auth.data.groups.filter(g=>['transfer','trade','market-loan'].includes(groupMode(auth.data.groupModes,g))).map(g=>({group:g,kind:groupMode(auth.data.groupModes,g)==='market-loan'?'loan':groupMode(auth.data.groupModes,g) as 'transfer'|'trade'}));
   const localProposal=marketEvent(group,id,participant,text,channels,{allowMissingPlayerForCard:Boolean(body?.imageMessage)});
   if(localProposal){
+   localProposal.mentions=context?.mentionedJid??[];
+   const confirmationIndex=text.toLowerCase().indexOf('confirma');
+   const adminsIndex=text.search(/\badms?\s*:/i);
+   const confirmationSegment=confirmationIndex>=0?text.slice(confirmationIndex,adminsIndex>=confirmationIndex?adminsIndex:undefined):'';
+   if(confirmationSegment.includes('@')&&context?.mentionedJid?.length){
+    localProposal.expectedReceiverJid=context.mentionedJid[0];
+   }
    if(body?.imageMessage){
     try{
      const stream=await downloadContentFromMessage(body.imageMessage,'image');let size=0;const chunks:Buffer[]=[];
