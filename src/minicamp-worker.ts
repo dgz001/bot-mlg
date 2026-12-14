@@ -98,7 +98,7 @@ async function connect() {
         if(question)text=question;
         text=text.replace(/^!bot adm copa cancelar\b/i,'!cancelar').replace(/^!bot adm resultado resolver\b/i,'!resolver');
         const user=await identity(participant);
-        const correctionCommand=/^!corrigir\\s+\\d{1,2}\\b/i.test(text);
+        const correctionCommand=/^!corrigir\s+\d{1,2}\b/i.test(text);
         const mentionedJid=correctionCommand
           ? content?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]
           : undefined;
