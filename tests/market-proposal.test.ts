@@ -37,7 +37,7 @@ test('loan proposal accepts the real MLG template without duration',()=>{
   '🏟️ Clube de destino: Porto',
   '💶 Valor do empréstimo: €10milhões',
   '🤝 Confirma o empréstimo?'
- ].join('\\n'))!;
+ ].join('\n'))!;
  assert.equal(parsed.kind,'loan');
  assert.equal(parsed.origin,'Manchester United');
  assert.equal(parsed.destination,'Porto');
