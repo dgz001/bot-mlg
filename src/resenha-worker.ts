@@ -394,7 +394,7 @@ async function connect(){
      if(localProposal.parsed.purchaseScope==='external'||!localProposal.parsed.playersFrom.length){
       if(reading.playerName){
        if(!localProposal.parsed.playersFrom.length)localProposal.parsed.playersFrom.push(reading.playerName);
-       else if(localProposal.parsed.playersFrom.length===1&&localProposal.parsed.playersFrom[0]!.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase()!==reading.playerName.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase())localProposal.parsed.issues.push('Nome escrito na proposta diverge do nome lido no cartão.');
+       else if(localProposal.parsed.playersFrom.length===1&&localProposal.parsed.playersFrom[0]!.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()!==reading.playerName.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())localProposal.parsed.issues.push('Nome escrito na proposta diverge do nome lido no cartão.');
       }else localProposal.parsed.issues.push('O nome do jogador não pôde ser confirmado na imagem.');
       if(!reading.week)localProposal.parsed.issues.push('A semana/categoria A–I não pôde ser confirmada na imagem.');
      }
