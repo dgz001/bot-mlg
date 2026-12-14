@@ -52,7 +52,7 @@ create or replace function public.somador_bot_record_loan(
   p_amount_eur numeric
 ) returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $function$
 declare
