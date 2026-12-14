@@ -122,7 +122,10 @@ begin
        or v_existing.origin_club_key is distinct from p_origin_club_key
        or v_existing.destination_club_key is distinct from p_destination_club_key
        or v_existing.amount_eur is distinct from p_amount_eur
-       or v_existing.proposal_message_id is distinct from trim(p_proposal_message_id) then
+       or v_existing.proposal_message_id is distinct from trim(p_proposal_message_id)
+       or v_existing.confirmation_message_id is distinct from trim(p_confirmation_message_id)
+       or v_existing.proposal_sender_jid is distinct from trim(p_proposal_sender_jid)
+       or v_existing.confirmer_jid is distinct from trim(p_confirmer_jid) then
       raise exception 'Este protocolo já foi utilizado com dados diferentes.';
     end if;
 
@@ -165,7 +168,7 @@ begin
   select count(*)::integer into v_origin_count
   from public.somador_negotiations n
   where n.club_key = p_origin_club_key
-    and n.type = 'emprestimo_saida'
+    and n.type in ('emprestimo_saida','emprestimo')
     and n.is_active = true;
 
   select count(*)::integer into v_destination_count
