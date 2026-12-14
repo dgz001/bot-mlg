@@ -138,16 +138,16 @@ async function rememberNegotiationList(pool: Pool, row: InboxRow, items: Negotia
 
 function formatNegotiations(name: string, clubName: string, items: Negotiation[], note = ''): string {
   if (!items.length) {
-    return hello(name) + (note ? note + '\\n' : '') +
+    return hello(name) + (note ? note + '\n' : '') +
       '📋 Não há negociações ativas vinculadas ao seu clube.';
   }
   const list = items.slice(0, 30).map((negotiation, index) =>
     (index + 1) + '. ' + negotiation.type.toUpperCase() + ' · ' +
     negotiation.description + ' · €' + money(negotiation.value)
-  ).join('\\n');
-  return hello(name) + (note ? note + '\\n' : '') +
-    '📋 *NEGOCIAÇÕES ATIVAS · ' + clubName + '*\\n' + list +
-    '\\n\\nPara cancelar, envie *!cancelar NÚMERO*. A seleção vale por 5 minutos.';
+  ).join('\n');
+  return hello(name) + (note ? note + '\n' : '') +
+    '📋 *NEGOCIAÇÕES ATIVAS · ' + clubName + '*\n' + list +
+    '\n\nPara cancelar, envie *!cancelar NÚMERO*. A seleção vale por 5 minutos.';
 }
 
 export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<string | null> {
@@ -236,7 +236,7 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   }
 
   if (command === 'cancelar') {
-    if (!/^\\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 30) {
+    if (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 30) {
       return hello(name) + 'Formato: !cancelar 1. Consulte !negociacoes para ver a numeração.';
     }
 
@@ -282,11 +282,11 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
     if (!done.cancelled) {
       return hello(name) + 'O Somador não confirmou o cancelamento. Consulte !negociacoes para atualizar a lista.';
     }
-    return hello(name) + '✅ *NEGOCIAÇÃO CANCELADA*\\n' +
+    return hello(name) + '✅ *NEGOCIAÇÃO CANCELADA*\n' +
       (done.negotiation?.type?.toUpperCase() ?? currentSelection.type) + ' · ' +
       (done.negotiation?.description ?? currentSelection.description) +
-      '\\nValor: €' + money(done.negotiation?.value ?? currentSelection.value) +
-      '\\n\\nO saldo e os limites serão recalculados pelo Somador.';
+      '\nValor: €' + money(done.negotiation?.value ?? currentSelection.value) +
+      '\n\nO saldo e os limites serão recalculados pelo Somador.';
   }
 
   const data = await api(row.user_id, 'summary');
