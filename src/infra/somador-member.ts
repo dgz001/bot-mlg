@@ -319,6 +319,9 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
       (done.negotiation?.type?.toUpperCase() ?? currentSelection.type) + ' · ' +
       (done.negotiation?.description ?? currentSelection.description) +
       '\nValor: €' + money(done.negotiation?.value ?? currentSelection.value) +
+      (done.negotiation?.cancelled_by_label
+        ? '\nResponsável: ' + done.negotiation.cancelled_by_label
+        : '\nCancelada pelo técnico do clube via WhatsApp.') +
       '\n\nO saldo e os limites serão recalculados pelo Somador.';
   }
 
