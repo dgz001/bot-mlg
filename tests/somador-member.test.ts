@@ -260,7 +260,7 @@ test('negociações e cancelamento usam o item numerado apresentado ao membro', 
     assert.match(cancel ?? '', /NEGOCIAÇÃO CANCELADA/);
     assert.match(cancel ?? '', /Técnico do clube: Vinícius Eduardo \(via WhatsApp\)/);
   });
-  assert.deepEqual(calls, ['status', 'negotiations', 'status', 'negotiations', 'negotiations', 'cancel']);
+  assert.deepEqual(calls, ['status', 'negotiations', 'status', 'negotiations', 'cancel']);
 });
 
 test('consultas também funcionam no canal Administração Bot', async () => {
