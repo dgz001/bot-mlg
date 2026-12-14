@@ -10,6 +10,14 @@ const headers = {
   "Content-Type": "application/json; charset=utf-8",
 };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers });
+const clubAliases: Record<string, string> = {
+  'atletico-de-madrid': 'atletico-madrid',
+  'olympique-marseille': 'olympique-de-marseille',
+};
+const clubKey = (value: unknown) => {
+  const normalized = clean(value, 100).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return clubAliases[normalized] ?? normalized;
+};
 const clean = (value: unknown, max = 300) => String(value ?? "").trim().slice(0, max);
 const sha256 = async (value: string) => {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
