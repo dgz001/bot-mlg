@@ -92,7 +92,7 @@ async function connect() {
         const content=extractMessageContent(m.message);
         let text=content?.conversation ?? content?.extendedTextMessage?.text ?? '';
         if(!text || text.length>1000)continue;
-        const somadorMessage=/^!(somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\\s|$)/i.test(text.trim());
+        const somadorMessage=/^!(somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\s|$)/i.test(text.trim());
         const groupSubject=somadorMessage ? (await current.groupMetadata(group)).subject.slice(0,100) : null;
         const allowed=await pool.query('SELECT 1 FROM mlg_bot.groups WHERE id=$1 AND authorized',[group]);
         if(!allowed.rowCount && !(somadorMessage && isSomadorChannelSubject(groupSubject)))continue;
