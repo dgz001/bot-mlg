@@ -98,7 +98,7 @@ async function connect() {
           catch { groupSubject=null; }
         }
         const somadorChannel=isSomadorChannelSubject(groupSubject);
-        if(somadorMessage && !somadorChannel && !/^!ajuda(?:\\s|$)/i.test(text.trim()))continue;
+        if(somadorMessage && !somadorChannel && !/^!ajuda(?:\s|$)/i.test(text.trim()))continue;
         const allowed=await pool.query('SELECT 1 FROM mlg_bot.groups WHERE id=$1 AND authorized',[group]);
         if(!allowed.rowCount && !(somadorMessage && somadorChannel))continue;
         const question=cupQuestion(text);
