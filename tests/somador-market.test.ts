@@ -18,7 +18,7 @@ const text=[
 
 function event(){
  const parsed=parseWhatsAppMarketProposal(text)!;
- return {group,messageId:'proposal-message-1',participant:sender,text,parsed,localOnly:true};
+ return {group,messageId:'proposal-message-1',participant:sender,text,parsed,localOnly:true,expectedReceiverJid:receiver};
 }
 test('confirmed loan creates a stable payload with both WhatsApp participants',()=>{
  const proposal=event();
