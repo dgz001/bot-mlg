@@ -11,6 +11,7 @@ import { processEvent, pgDatabase } from './infra/postgres.ts';
 import { reconnect } from './infra/security.ts';
 import { privateControl } from './infra/private-control.ts';
 import { cupQuestion } from './minicamp/question.ts';
+import { isSomadorChannelSubject } from './infra/somador-member.ts';
 import { somadorMemberCommand } from './infra/somador-member.ts';
 
 process.umask(0o077);
@@ -91,8 +92,10 @@ async function connect() {
         const content=extractMessageContent(m.message);
         let text=content?.conversation ?? content?.extendedTextMessage?.text ?? '';
         if(!text || text.length>1000)continue;
+        const somadorMessage=/^!(somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\\s|$)/i.test(text.trim());
+        const groupSubject=somadorMessage ? (await current.groupMetadata(group)).subject.slice(0,100) : null;
         const allowed=await pool.query('SELECT 1 FROM mlg_bot.groups WHERE id=$1 AND authorized',[group]);
-        if(!allowed.rowCount)continue;
+        if(!allowed.rowCount && !(somadorMessage && isSomadorChannelSubject(groupSubject)))continue;
         const question=cupQuestion(text);
         if(!text.startsWith('!') && !/^[123]$/.test(text) && !question)continue;
         if(question)text=question;
@@ -106,8 +109,8 @@ async function connect() {
         const q=await pool.connect();
         try {
           await q.query('BEGIN');
-          const added=await q.query(`INSERT INTO mlg_bot.inbox(group_id,user_id,message_id,display_name,body,received_at,mentioned_user_id)
-            VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,[group,user,m.key.id,(m.pushName ?? 'Participante').slice(0,60),text,Date.now(),mentionedUser]);
+          const added=await q.query(`INSERT INTO mlg_bot.inbox(group_id,user_id,message_id,display_name,body,received_at,mentioned_user_id,group_subject)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,[group,user,m.key.id,(m.pushName ?? 'Participante').slice(0,60),text,Date.now(),mentionedUser,groupSubject]);
           if(added.rowCount) {
             const rate=await q.query(`INSERT INTO mlg_bot.command_rate VALUES($1,$2,now(),1)
               ON CONFLICT(group_id,user_id) DO UPDATE SET count=CASE WHEN command_rate.window_start<now()-interval '1 minute' THEN 1 ELSE command_rate.count+1 END,
