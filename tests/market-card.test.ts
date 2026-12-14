@@ -4,7 +4,6 @@ test('card week comes from explicit caption or confident scanned week, never ove
 test("invalid images are rejected without crashing the bot",async()=>{await assert.rejects(readMarketCard(Buffer.alloc(0),"Semana C"),/allowed size/);await assert.rejects(readMarketCard(Buffer.alloc(4*1024*1024+1),""),/allowed size/);});
 
 test('card reader extracts a player name and week letters A through I',()=>{
- const {resolveCardReading}=await import('../src/infra/market-card.ts');
  for(const week of ['A','B','C','D','E','F','G','H','I']){
   const reading=resolveCardReading('', 'Dragan Stojkovic\\n105\\nMAT\\n'+week, 90, 'hash');
   assert.equal(reading.week,week);
@@ -12,7 +11,6 @@ test('card reader extracts a player name and week letters A through I',()=>{
  }
 });
 test('conflicting week labels and ambiguous player names require manual review',()=>{
- const {resolveCardReading}=await import('../src/infra/market-card.ts');
  const conflict=resolveCardReading('Semana B','Semana C\\nDragan Stojkovic',90,'hash');
  assert.equal(conflict.week,null);
  assert.equal(conflict.playerName,'Dragan Stojkovic');
