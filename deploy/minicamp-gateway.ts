@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {pgDatabase,processEvent,autoConfirmDue,checkpointCup,cupDraw,cupRoster,cupRerollTeam} from './postgres.ts';
 import {memberCommand} from './member-commands.ts';
 import {guestOpen,guestEvent,guestAutoConfirm,guestArchive} from './guest-competition.ts';
-const EXPECTED_DIGEST='__DIGEST__';
+const EXPECTED_DIGESTS='__DIGESTS__'.split(',');
 const pool=new Pool({connectionString:Deno.env.get('SUPABASE_DB_URL'),max:2,connectionTimeoutMillis:8000});
 const base=pgDatabase(pool);
 const db={transaction:run=>base.transaction(async q=>{await q.query('SET LOCAL ROLE mlg_bot_gateway');return run(q);})};
@@ -101,7 +101,7 @@ async function archiveLoanCups(){
 Deno.serve(async req=>{
  const header=req.headers.get('authorization')??'';
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(header)))).map(x=>x.toString(16).padStart(2,'0')).join('');
- if(digest!==EXPECTED_DIGEST)return new Response('Unauthorized',{status:401});
+ if(!EXPECTED_DIGESTS.includes(digest))return new Response('Unauthorized',{status:401});
  if(req.method!=='POST')return new Response('Method not allowed',{status:405});
  try{
  const raw=await req.text();if(raw.length>120000)return new Response('Too large',{status:413});
@@ -372,6 +372,20 @@ Deno.serve(async req=>{
   result=await db.transaction(async q=>{
    const match=await q.query('SELECT 1 FROM mlg_bot.member_blocks b JOIN mlg_bot.wa_identities w ON w.user_id=b.user_id WHERE w.jid=ANY($1::text[]) LIMIT 1',[body.aliases]);
    return {blocked:match.rows.length>0};
+  });
+ }
+ else if(body.action==='member-identity'){
+  if(!groupId.test(body.group)||!validAliases(body.aliases)||body.name!==undefined&&(typeof body.name!=='string'||body.name.length>60))throw Error('Invalid member identity');
+  result=await db.transaction(async q=>{
+   const group=await q.query('SELECT 1 FROM mlg_bot.groups WHERE id=$1 AND authorized',[body.group]);
+   if(!group.rows.length)return {error:'Grupo não autorizado.'};
+   return {userId:await identity(q,body.aliases,body.name??'Participante')};
+  });
+ }
+ else if(body.action==='authorized-groups'){
+  result=await db.transaction(async q=>{
+   const rows=await q.query('SELECT id FROM mlg_bot.groups WHERE authorized ORDER BY id');
+   return {groups:rows.rows.map(row=>row.id)};
   });
  }
  else if(body.action==='admin-cup-command'){
