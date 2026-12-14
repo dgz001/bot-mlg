@@ -101,17 +101,17 @@ const limitLine = (
   ' restante(s)';
 
 const helpText =
-  '🤖 *COMANDOS DO SOMADOR MLG*\\n' +
-  '• !saldo — consultar o saldo do seu clube\\n' +
-  '• !limites — consultar todos os limites\\n' +
-  '• !compras — limite de compras\\n' +
-  '• !vendas — limite de vendas\\n' +
-  '• !trocas — limite de trocas\\n' +
-  '• !emprestimos — limite de empréstimos\\n' +
-  '• !punição — consultar punição ativa\\n' +
-  '• !negociacoes — listar suas negociações ativas\\n' +
-  '• !cancelar — mostrar a lista para cancelamento\\n' +
-  '• !cancelar 2 — cancelar a negociação número 2\\n\\n' +
+  '🤖 *COMANDOS DO SOMADOR MLG*\n' +
+  '• !saldo — consultar o saldo do seu clube\n' +
+  '• !limites — consultar todos os limites\n' +
+  '• !compras — limite de compras\n' +
+  '• !vendas — limite de vendas\n' +
+  '• !trocas — limite de trocas\n' +
+  '• !emprestimos — limite de empréstimos\n' +
+  '• !punição — consultar punição ativa\n' +
+  '• !negociacoes — listar suas negociações ativas\n' +
+  '• !cancelar — mostrar a lista para cancelamento\n' +
+  '• !cancelar 2 — cancelar a negociação número 2\n\n' +
   'As consultas mostram apenas os dados do seu próprio clube.';
 
 export async function somadorMemberCommand(
@@ -138,7 +138,7 @@ export async function somadorMemberCommand(
     .toLowerCase();
   const argument = (match[2] ?? '').trim();
   const name = displayName(row.display_name);
-  const greeting = '👋 Olá, ' + name + '!\\n';
+  const greeting = '👋 Olá, ' + name + '!\n';
   const normalizedName = normalizeSomadorMemberName(name);
   if (!normalizedName) {
     return 'Não consegui identificar seu nome de perfil do WhatsApp. Procure a administração.';
@@ -164,12 +164,12 @@ export async function somadorMemberCommand(
             ' · €' +
             money(negotiation.value),
         )
-        .join('\\n');
+        .join('\n');
       return (
         greeting +
-        '📋 *NEGOCIAÇÕES ATIVAS*\\n' +
+        '📋 *NEGOCIAÇÕES ATIVAS*\n' +
         list +
-        '\\n\\nPara cancelar, envie *!cancelar NÚMERO*. O Somador valida novamente o clube e a negociação antes de cancelar.'
+        '\n\nPara cancelar, envie *!cancelar NÚMERO*. O Somador valida novamente o clube e a negociação antes de cancelar.'
       );
     }
     if (!/^\d{1,2}$/.test(argument)) {
@@ -185,13 +185,13 @@ export async function somadorMemberCommand(
     }
     return (
       greeting +
-      '✅ *NEGOCIAÇÃO CANCELADA*\\n' +
+      '✅ *NEGOCIAÇÃO CANCELADA*\n' +
       (done.negotiation?.type?.toUpperCase() ?? selected.type) +
       ' · ' +
       (done.negotiation?.description ?? selected.description) +
-      '\\nValor: €' +
+      '\nValor: €' +
       money(done.negotiation?.value ?? selected.value) +
-      '\\n\\nO saldo e os limites serão recalculados pelo Somador.'
+      '\n\nO saldo e os limites serão recalculados pelo Somador.'
     );
   }
 
@@ -203,9 +203,9 @@ export async function somadorMemberCommand(
       greeting +
       '💶 *SALDO · ' +
       club +
-      '*\\nSaldo atual: €' +
+      '*\nSaldo atual: €' +
       money(data.balance) +
-      (data.financial_alert ? '\\n⚠️ ' + data.financial_alert : '')
+      (data.financial_alert ? '\n⚠️ ' + data.financial_alert : '')
     );
   }
   if (command === 'punicao') {
@@ -213,9 +213,9 @@ export async function somadorMemberCommand(
       ? greeting +
           '⛔ *PUNIÇÃO ATIVA · ' +
           club +
-          '*\\nMotivo: ' +
+          '*\nMotivo: ' +
           String(limits.ban_reason ?? 'Não informado') +
-          '\\nDesde: ' +
+          '\nDesde: ' +
           String(limits.ban_created_at ?? '—')
       : greeting + '✅ ' + club + ': nenhuma punição de transferências ativa.';
   }
@@ -254,10 +254,10 @@ export async function somadorMemberCommand(
     (command === 'limites' ? 'LIMITES DE TRANSFERÊNCIA' : command.toUpperCase()) +
     ' · ' +
     club +
-    '*\\n' +
-    rows.join('\\n') +
+    '*\n' +
+    rows.join('\n') +
     (limits.transfer_banned
-      ? '\\n\\n⛔ PUNIÇÃO ATIVA: ' + String(limits.ban_reason ?? 'consulte a administração')
+      ? '\n\n⛔ PUNIÇÃO ATIVA: ' + String(limits.ban_reason ?? 'consulte a administração')
       : '')
   );
 }
