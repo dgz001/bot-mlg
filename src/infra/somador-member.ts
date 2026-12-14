@@ -317,12 +317,16 @@ export async function somadorMemberCommand(
     }
 
     const done = await api(row.user_id, 'cancel', undefined, selectedId);
-    await pool.query(
-      `UPDATE mlg_bot.somador_negotiation_lists
-       SET negotiation_ids='[]'::jsonb, updated_at=now(), expires_at=now()
-       WHERE user_id=$1 AND group_id=$2`,
-      [row.user_id, row.group_id],
-    );
+    if (store) {
+      await store.clear(row.user_id, row.group_id);
+    } else if (pool) {
+      await pool.query(
+        `UPDATE mlg_bot.somador_negotiation_lists
+         SET negotiation_ids='[]'::jsonb, updated_at=now(), expires_at=now()
+         WHERE user_id=$1 AND group_id=$2`,
+        [row.user_id, row.group_id],
+      );
+    }
     if (!done.cancelled) {
       return hello(name) + 'O Somador não confirmou o cancelamento. Consulte !negociacoes para atualizar a lista.';
     }
