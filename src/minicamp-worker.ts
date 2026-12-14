@@ -11,6 +11,7 @@ import { processEvent, pgDatabase } from './infra/postgres.ts';
 import { reconnect } from './infra/security.ts';
 import { privateControl } from './infra/private-control.ts';
 import { cupQuestion } from './minicamp/question.ts';
+import { isSomadorChannelSubject, somadorMemberCommand } from './infra/somador-member.ts';
 
 process.umask(0o077);
 const account='secondary';
@@ -90,18 +91,31 @@ async function connect() {
         const content=extractMessageContent(m.message);
         let text=content?.conversation ?? content?.extendedTextMessage?.text ?? '';
         if(!text || text.length>1000)continue;
+        const somadorMessage=/^!(somador|sou|corrigir|saldo|limites|compras|vendas|trocas|emprestimos|empréstimos|punição|punicao|negociacoes|negociações|cancelar|ajuda)(?:\s|$)/i.test(text.trim());
+        let groupSubject:string|null=null;
+        if(somadorMessage) {
+          try { groupSubject=(await current.groupMetadata(group)).subject.slice(0,100); }
+          catch { groupSubject=null; }
+        }
+        const somadorChannel=isSomadorChannelSubject(groupSubject);
+        if(somadorMessage && !somadorChannel && !/^!ajuda(?:\s|$)/i.test(text.trim()))continue;
         const allowed=await pool.query('SELECT 1 FROM mlg_bot.groups WHERE id=$1 AND authorized',[group]);
-        if(!allowed.rowCount)continue;
+        if(!allowed.rowCount && !(somadorMessage && somadorChannel))continue;
         const question=cupQuestion(text);
         if(!text.startsWith('!') && !/^[123]$/.test(text) && !question)continue;
         if(question)text=question;
         text=text.replace(/^!bot adm copa cancelar\b/i,'!cancelar').replace(/^!bot adm resultado resolver\b/i,'!resolver');
         const user=await identity(participant);
+        const correctionCommand=/^!corrigir\s+\d{1,2}\b/i.test(text);
+        const mentionedJid=correctionCommand
+          ? content?.extendedTextMessage?.contextInfo?.mentionedJid?.[0]
+          : undefined;
+        const mentionedUser=mentionedJid ? await identity(mentionedJid) : null;
         const q=await pool.connect();
         try {
           await q.query('BEGIN');
-          const added=await q.query(`INSERT INTO mlg_bot.inbox(group_id,user_id,message_id,display_name,body,received_at)
-            VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,[group,user,m.key.id,(m.pushName ?? 'Participante').slice(0,60),text,Date.now()]);
+          const added=await q.query(`INSERT INTO mlg_bot.inbox(group_id,user_id,message_id,display_name,body,received_at,mentioned_user_id,group_subject)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,[group,user,m.key.id,(m.pushName ?? 'Participante').slice(0,60),text,Date.now(),mentionedUser,groupSubject]);
           if(added.rowCount) {
             const rate=await q.query(`INSERT INTO mlg_bot.command_rate VALUES($1,$2,now(),1)
               ON CONFLICT(group_id,user_id) DO UPDATE SET count=CASE WHEN command_rate.window_start<now()-interval '1 minute' THEN 1 ELSE command_rate.count+1 END,
@@ -131,6 +145,8 @@ async function tick() {
     const rows=await pool.query("SELECT * FROM mlg_bot.inbox WHERE status='pending' ORDER BY id LIMIT 10");
     for(const row of rows.rows) {
       try {
+        const somadorReply = await somadorMemberCommand(pool,row);
+        if (somadorReply !== null) { await finishSpecial(row,somadorReply); continue; }
         await processEvent(pgDatabase(pool),{id:row.message_id,groupId:row.group_id,userId:row.user_id,name:row.display_name,text:row.body,at:Number(row.received_at)});
         await pool.query("UPDATE mlg_bot.inbox SET status='done',body='' WHERE id=$1",[row.id]);
       } catch(error) {
@@ -138,7 +154,7 @@ async function tick() {
         // Domain errors never contain transport/session objects. Avoid exposing
         // unknown exception text even when it has no SQLSTATE.
         const msg=error instanceof Error?error.message:'';
-        const safe=/^(Somente|Não |Nenhum|Nenhuma|Já |Você |Grupo |Partida |Resultado |Copa |Mata-mata|Formato:|Informe|Código |Inscrições|Escolha |Comando desconhecido|Use |Complete |Ida e volta|Configuração expirada|A lista deste grupo)/.test(msg)?msg:'Comando não aceito. Confira os dados e tente novamente.';
+        const safe=/^(Somente|Não |Nenhum|Nenhuma|Já |Sua conta |Esse clube |Selecione |Número inválido|Número não reconhecido|Você |Grupo |Partida |Resultado |Copa |Mata-mata|Formato:|Informe|Código |Inscrições|Escolha |Mencione|Esse comando |Comando desconhecido|Use |Complete |Ida e volta|Configuração expirada|A lista deste grupo|A lista anterior|A negociação selecionada|O Somador |Essa negociação|Integração do Somador)/.test(msg)?msg:'Comando não aceito. Confira os dados e tente novamente.';
         await finishSpecial(row,safe);
       }
     }
