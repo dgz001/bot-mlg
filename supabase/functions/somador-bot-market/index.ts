@@ -50,8 +50,8 @@ Deno.serve(async (req: Request) => {
   const proposalSender = clean(body.proposal_sender_jid, 140);
   const confirmer = clean(body.confirmer_jid, 140);
   const playerName = clean(body.player_name, 100);
-  const originClub = clean(body.origin_club, 100).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  const destinationClub = clean(body.destination_club, 100).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const originClub = clubKey(body.origin_club);
+  const destinationClub = clubKey(body.destination_club);
   const amount = String(body.amount_eur ?? "");
   if (!/^[0-9a-f]{64}$/.test(sourceEventId) || !proposalGroup || !proposalMessageId ||
       !confirmationMessageId || !proposalSender || !confirmer || proposalSender === confirmer ||
