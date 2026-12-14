@@ -263,6 +263,21 @@ test('negociações e cancelamento usam o item numerado apresentado ao membro', 
   assert.deepEqual(calls, ['status', 'negotiations', 'status', 'negotiations', 'negotiations', 'cancel']);
 });
 
+test('consultas também funcionam no canal Administração Bot', async () => {
+  await withSomadorApi((payload) => {
+    if (payload.action === 'status' || payload.action === 'summary') return summary;
+    return {};
+  }, async () => {
+    const response = await somadorMemberCommand(makePool(), {
+      ...baseRow,
+      group_id: 'administracao-bot@g.us',
+      group_subject: 'Administração Bot | DMC Star',
+      body: '!saldo',
+    });
+    assert.match(response ?? '', /Saldo atual: €125/);
+  });
+});
+
 test('!corrigir exige ADM oficial, menção real e canal Administração Bot', async () => {
   await withSomadorApi((payload) => {
     if (payload.action === 'correct') return { corrected: true, club: { name: 'PORTO' } };
@@ -278,6 +293,21 @@ test('!corrigir exige ADM oficial, menção real e canal Administração Bot', a
 
     assert.match(response ?? '', /Vínculo corrigido/);
     assert.match(response ?? '', /PORTO/);
+  });
+});
+
+test('recusa correção no Administração Bot quando o backend não reconhece ADM', async () => {
+  await withSomadorApi(() => ({
+    error: 'Somente os três ADMs oficiais do Somador podem corrigir vínculos.',
+  }), async () => {
+    const response = await somadorMemberCommand(makePool(), {
+      ...baseRow,
+      group_id: 'administracao-bot@g.us',
+      group_subject: 'Administração Bot',
+      body: '!corrigir 1 @membro',
+      mentioned_user_id: 'other-user-id',
+    });
+    assert.match(response ?? '', /três ADMs oficiais/);
   });
 });
 
