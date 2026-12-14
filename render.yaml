@@ -3,11 +3,14 @@ services:
     name: mlg-bot-runtime
     runtime: node
     repo: https://github.com/dgz001/bot-mlg
-    branch: main
-    plan: free
+    branch: recovery/render-session-preservation-2026-12-14
+    plan: 0.5c-512mb
     region: virginia
     buildCommand: npm ci --include=dev --ignore-scripts && npm test && npm run typecheck
-    startCommand: node scripts/migrate.ts && node src/worker.ts
+    preDeployCommand: node scripts/migrate.ts
+    startCommand: node src/worker.ts
+    autoDeployTrigger: off
+    maxShutdownDelaySeconds: 60
     healthCheckPath: /livez
     envVars:
       - key: NODE_VERSION
@@ -19,14 +22,16 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: SESSION_VAULT_URL
-        sync: false
+        value: https://vitidrbvzxjdscdwblhx.supabase.co/functions/v1/mlg-bot-session-vault
       - key: SESSION_VAULT_TOKEN
         sync: false
       - key: APP_DATABASE_PASSWORD
         generateValue: true
       - key: AUTH_ENCRYPTION_KEY
-        generateValue: true
+        sync: false
       - key: CONTROL_PASSWORD
         generateValue: true
       - key: CONTROL_ORIGIN
-        value: https://mlg-bot-runtime.onrender.com
+        sync: false
+      - key: SOMADOR_BOT_TOKEN
+        sync: false
