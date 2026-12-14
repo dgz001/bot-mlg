@@ -5,15 +5,15 @@ test("invalid images are rejected without crashing the bot",async()=>{await asse
 
 test('card reader extracts a player name and week letters A through I',()=>{
  for(const week of ['A','B','C','D','E','F','G','H','I']){
-  const reading=resolveCardReading('', 'Dragan Stojkovic\\n105\\nMAT\\n'+week, 90, 'hash');
+  const reading=resolveCardReading('', 'Dragan Stojkovic\n105\nMAT\n'+week, 90, 'hash');
   assert.equal(reading.week,week);
   assert.equal(reading.playerName,'Dragan Stojkovic');
  }
 });
 test('conflicting week labels and ambiguous player names require manual review',()=>{
- const conflict=resolveCardReading('Semana B','Semana C\\nDragan Stojkovic',90,'hash');
+ const conflict=resolveCardReading('Semana B','Semana C\nDragan Stojkovic',90,'hash');
  assert.equal(conflict.week,null);
  assert.equal(conflict.playerName,'Dragan Stojkovic');
- const ambiguous=resolveCardReading('','Dragan Stojkovic\\nDavid Villa',90,'hash');
+ const ambiguous=resolveCardReading('','Dragan Stojkovic\nDavid Villa',90,'hash');
  assert.equal(ambiguous.playerName,null);
 });
