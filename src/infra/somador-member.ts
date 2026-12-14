@@ -4,6 +4,7 @@ type InboxRow = {
   id: number;
   user_id: string;
   group_id: string;
+  group_subject?: string | null;
   message_id: string;
   body: string;
   mentioned_user_id?: string | null;
@@ -35,6 +36,7 @@ type ApiReply = {
   negotiations?: Negotiation[];
   cancelled?: boolean;
   corrected?: boolean;
+  negotiation?: Negotiation & { cancelled_by_label?: string | null; cancelled_via?: string | null };
   negotiation?: Negotiation;
   member?: { name?: string; is_admin?: boolean };
 };
@@ -42,7 +44,7 @@ type ApiReply = {
 const endpoint =
   process.env.SOMADOR_BOT_API_URL ??
   'https://vitidrbvzxjdscdwblhx.supabase.co/functions/v1/somador-bot-member';
-const token = process.env.SOMADOR_BOT_TOKEN;
+
 
 async function api(
   memberId: string,
@@ -53,6 +55,7 @@ async function api(
   actorIsAdmin = false,
   actorName?: string,
 ): Promise<ApiReply> {
+  const token = process.env.SOMADOR_BOT_TOKEN;
   if (!token || token.length < 32) {
     throw new Error('Integração do Somador ainda não configurada.');
   }
@@ -76,6 +79,28 @@ async function api(
   const data = (await response.json().catch(() => ({}))) as ApiReply;
   if (!response.ok) throw new Error(data.error || 'Não foi possível consultar o Somador.');
   return data;
+}
+
+export type SomadorChannel = 'resenha' | 'administracao-bot';
+
+export function getSomadorChannel(subject: string | null | undefined): SomadorChannel | null {
+  const normalized = (subject ?? '')
+    .normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\\s+/g, ' ');
+
+  if (normalized === 'resenha' || normalized.startsWith('resenha ')) return 'resenha';
+  if (normalized === 'administracao bot' || normalized.startsWith('administracao bot ')) {
+    return 'administracao-bot';
+  }
+  return null;
+}
+
+export function isSomadorChannelSubject(subject: string | null | undefined): boolean {
+  return getSomadorChannel(subject) !== null;
 }
 
 function displayName(value: string | null | undefined): string {
@@ -158,18 +183,26 @@ export async function somadorMemberCommand(pool: Pool, row: InboxRow): Promise<s
   );
   if (!match) return null;
 
+  const channel = getSomadorChannel(row.group_subject);
+  const name = displayName(row.display_name);
+  if (!channel) {
+    return hello(name) + 'Os comandos do Somador estão disponíveis somente nos grupos *Resenha* e *Administração Bot*.';
+  }
+
   const blocked = await pool.query('SELECT 1 FROM mlg_bot.member_blocks WHERE user_id=$1', [row.user_id]);
   if (blocked.rows.length) {
     return 'Sua conta está bloqueada para comandos do bot. Procure a administração da liga.';
   }
 
-  const name = displayName(row.display_name);
   const command = match[1]!.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const argument = (match[2] ?? '').trim();
 
   if (command === 'ajuda') return hello(name) + helpText;
 
   if (command === 'corrigir') {
+    if (channel !== 'administracao-bot') {
+      return hello(name) + 'A correção de cadastros é permitida somente no grupo *Administração Bot*.';
+    }
     if (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
       return hello(name) + 'Formato: !corrigir NÚMERO @membro. Exemplo: !corrigir 1 @pessoa.';
     }
