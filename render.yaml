@@ -7,7 +7,7 @@ services:
     plan: free
     region: virginia
     buildCommand: npm ci --include=dev --ignore-scripts && npm test && npm run typecheck
-    startCommand: node scripts/migrate.ts && node src/worker.ts
+    startCommand: node src/worker.ts
     autoDeployTrigger: "off"
     healthCheckPath: /livez
     envVars:
@@ -16,20 +16,22 @@ services:
       - key: NODE_ENV
         value: production
       - key: BOT_MODE
-        value: minicamp
-      - key: DATABASE_URL
-        sync: false
+        value: resenha
       - key: SESSION_VAULT_URL
-        value: https://vitidrbvzxjdscdwblhx.supabase.co/functions/v1/mlg-bot-session-vault
+        value: https://vitidrbvzxjdscdwblhx.supabase.co/functions/v1/mlg-bot-session-vault/resenha-v2
       - key: SESSION_VAULT_TOKEN
         sync: false
-      - key: APP_DATABASE_PASSWORD
-        generateValue: true
       - key: AUTH_ENCRYPTION_KEY
         sync: false
       - key: CONTROL_PASSWORD
         generateValue: true
       - key: CONTROL_ORIGIN
         sync: false
+      - key: MINICAMP_URL
+        value: https://vitidrbvzxjdscdwblhx.supabase.co/functions/v1/mlg-bot-minicamp
+      - key: MINICAMP_TOKEN
+        sync: false
       - key: SOMADOR_BOT_TOKEN
         sync: false
+      - key: WA_SYNC_FULL_HISTORY
+        value: "false"
