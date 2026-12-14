@@ -91,8 +91,8 @@ export function getSomadorChannel(subject: string | null | undefined): SomadorCh
     .trim()
     .replace(/\s+/g, ' ');
 
-  if (normalized === 'resenha' || normalized.startsWith('resenha ')) return 'resenha';
-  if (normalized === 'administracao bot' || normalized.startsWith('administracao bot ')) {
+  if (normalized === 'resenha' || normalized === 'resenha dmc star') return 'resenha';
+  if (normalized === 'administracao bot' || normalized === 'administracao bot dmc star') {
     return 'administracao-bot';
   }
   return null;
