@@ -165,7 +165,7 @@ test('bloqueia comandos Somador fora dos dois canais autorizados sem chamar API'
     body: '!saldo',
   });
 
-  assert.match(response ?? '', /somente nos grupos Resenha e Administração Bot/);
+  assert.match(response ?? '', /somente nos grupos \\*?Resenha\\*? e \\*?Administração Bot\\*?/);
   assert.equal(queryCount, 0);
 });
 
@@ -176,7 +176,7 @@ test('correção administrativa é recusada no Resenha', async () => {
     mentioned_user_id: 'other-user-id',
   });
 
-  assert.match(response ?? '', /somente no grupo Administração Bot/);
+  assert.match(response ?? '', /somente no grupo \\*?Administração Bot\\*?/);
 });
 
 test('!ajuda responde cordialmente e lista os comandos', async () => {
