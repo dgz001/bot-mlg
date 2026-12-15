@@ -227,7 +227,7 @@ export async function somadorMemberCommand(
     if (channel !== 'administracao-bot') {
       return hello(name) + 'A correção de cadastros é permitida somente no grupo *Administração Bot*.';
     }
-    if (!/^\d{1,2}$/.test(argument) || Number(argument) < 1 || Number(argument) > 26) {
+    const correction = argument.match(/^(\d{1,2})(?:\s+@\S+)?$/);\n    if (!correction || Number(correction[1]) < 1 || Number(correction[1]) > 26) {
       return hello(name) + 'Formato: !corrigir NÚMERO @membro. Exemplo: !corrigir 1 @pessoa.';
     }
     if (!row.mentioned_user_id) {
@@ -235,7 +235,7 @@ export async function somadorMemberCommand(
     }
     let result: ApiReply;
     try {
-      result = await api(row.user_id, 'correct', Number(argument), undefined, row.mentioned_user_id, true, name);
+      result = await api(row.user_id, 'correct', Number(correction[1]), undefined, row.mentioned_user_id, true, name);
     } catch (error) {
       return hello(name) + (error instanceof Error ? error.message : 'Não foi possível corrigir o vínculo.');
     }
