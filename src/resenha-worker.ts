@@ -21,7 +21,7 @@ import {cupQuestion} from './minicamp/question.ts';
 import {cupMediaFor,guestAnnouncementImage} from './minicamp/media.ts';
 import {orderMessages} from './minicamp/message-order.ts';
 import {loadRoster} from './resenha/matchup.ts';
-import makeWASocket,{initAuthCreds,DisconnectReason,jidNormalizedUser,extractMessageContent,downloadContentFromMessage} from '@whiskeysockets/baileys';
+import makeWASocket,{initAuthCreds,DisconnectReason,jidNormalizedUser,extractMessageContent,downloadContentFromMessage,fetchLatestWaWebVersion} from '@whiskeysockets/baileys';
 import pino from 'pino';
 import {banterRequest} from './resenha/trigger.ts';
 import {requestReadyPairing,recoverRevokedSession} from './whatsapp/pairing.ts';
@@ -89,6 +89,7 @@ let phase='STARTING',stopping=false,attempt=0,timer:ReturnType<typeof setTimeout
 let auth:Awaited<ReturnType<typeof vaultAuth>>,socket:ReturnType<typeof makeWASocket>|undefined;
 let authorizedGroupsReady:Promise<void>=Promise.resolve();
 const pairingReady=new WeakSet<object>();
+let waWebVersion:Awaited<ReturnType<typeof fetchLatestWaWebVersion>>['version']|undefined;
 let queue=Promise.resolve();
 let banterReply:ReturnType<typeof createBanterReply>;
 const enabled=(module?:'resenha'|'minicamp')=>moduleEnabled(auth.data.controls,module);
@@ -119,7 +120,8 @@ const somadorNegotiationListStore:NegotiationListStore={
 };
 async function connect(){
  if(stopping)return;phase='CONNECTING';
- const current=makeWASocket({auth:auth.state,logger:pino({level:'silent'}),syncFullHistory:syncFullWhatsAppHistory,markOnlineOnConnect:false,shouldSyncHistoryMessage:()=>syncFullWhatsAppHistory});socket=current;
+ if(!waWebVersion){const latest=await fetchLatestWaWebVersion();if(!Array.isArray(latest.version)||latest.version.length!==3)throw new Error('Invalid WhatsApp Web version');waWebVersion=latest.version;log('WA_WEB_VERSION_RESOLVED');}
+ const current=makeWASocket({version:waWebVersion,auth:auth.state,logger:pino({level:'silent'}),syncFullHistory:syncFullWhatsAppHistory,markOnlineOnConnect:false,shouldSyncHistoryMessage:()=>syncFullWhatsAppHistory});socket=current;
 	if(syncFullWhatsAppHistory)log('WHATSAPP_FULL_HISTORY_SYNC_ENABLED');
  current.ev.on('creds.update',()=>{if(socket===current)void auth.save().catch(()=>fail('SESSION_SAVE_FAILED'));});
  current.ev.on('connection.update',u=>{
