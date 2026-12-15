@@ -57,7 +57,7 @@ async function guestGateway(pool:Pool) {
  const {createHash,webcrypto}=await import('node:crypto');
  const {memberCommand}=await import('../src/minicamp/member-commands.ts');
  const header='Bearer synthetic-guest-test-token';
- const source=(await readFile(new URL('../deploy/minicamp-gateway.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('__DIGEST__',createHash('sha256').update(header).digest('hex'));
+ const source=(await readFile(new URL('../deploy/minicamp-gateway.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('__DIGESTS__',createHash('sha256').update(header).digest('hex'));
  let handler:((request:Request)=>Promise<Response>)|undefined;
  const factory=new Function('Pool','randomUUID','pgDatabase','processEvent','autoConfirmDue','checkpointCup','cupDraw','cupRoster','cupRerollTeam','minicampClubs','memberCommand','guestOpen','guestEvent','guestAutoConfirm','guestArchive','Deno','crypto',source);
  factory(class {constructor(){return pool;}},randomUUID,pgDatabase,processEvent,autoConfirmDue,checkpointCup,cupDraw,cupRoster,cupRerollTeam,[],memberCommand,guestOpen,guestEvent,guestAutoConfirm,guestArchive,{env:{get:()=>''},serve:(fn:typeof handler)=>{handler=fn;}},webcrypto);
@@ -583,7 +583,7 @@ test('gateway real: menção, bloqueio de comandos internos e sincronização se
   await setup(f.pool);
   await f.pool.query("INSERT INTO mlg_bot.groups(id,authorized,admins_configured) VALUES ('100@g.us',true,true); INSERT INTO mlg_bot.admins VALUES ('100@g.us','admin','owner'); INSERT INTO mlg_bot.wa_identities(jid,user_id) VALUES ('100@s.whatsapp.net','admin');");
   const {createHash,webcrypto}=await import('node:crypto');const header='Bearer synthetic-test-token';
-  const source=(await readFile(new URL('../deploy/minicamp-gateway.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('__DIGEST__',createHash('sha256').update(header).digest('hex'));
+  const source=(await readFile(new URL('../deploy/minicamp-gateway.ts',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace('__DIGESTS__',createHash('sha256').update(header).digest('hex'));
   let handler:((req:Request)=>Promise<Response>)|undefined;
   const {memberCommand}=await import('../src/minicamp/member-commands.ts');
   const factory=new Function('Pool','randomUUID','pgDatabase','processEvent','autoConfirmDue','guestAutoConfirm','guestArchive','checkpointCup','cupRerollTeam','minicampClubs','memberCommand','Deno','crypto',source);
