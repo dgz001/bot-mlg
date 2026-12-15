@@ -227,7 +227,8 @@ export async function somadorMemberCommand(
     if (channel !== 'administracao-bot') {
       return hello(name) + 'A correção de cadastros é permitida somente no grupo *Administração Bot*.';
     }
-    const correction = argument.match(/^(\d{1,2})(?:\s+@\S+)?$/);\n    if (!correction || Number(correction[1]) < 1 || Number(correction[1]) > 26) {
+    const correction = argument.match(/^(\d{1,2})(?:\s+@\S+)?$/);
+    if (!correction || Number(correction[1]) < 1 || Number(correction[1]) > 26) {
       return hello(name) + 'Formato: !corrigir NÚMERO @membro. Exemplo: !corrigir 1 @pessoa.';
     }
     if (!row.mentioned_user_id) {
