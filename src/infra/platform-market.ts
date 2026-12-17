@@ -4,12 +4,12 @@ export function marketNoticeMessageId(kind:'private'|'admin',noticeId:string){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(noticeId))throw Error('Invalid market notice ID');
  return 'MLG'+(kind==='private'?'PRIV':'ADMIN')+noticeId.replaceAll('-','').toUpperCase();
 }
-export type MarketEvent={group:string;messageId:string;participant:string;text:string;queuedAt?:number;mentions?:string[];cardReading?:{week:string|null;confidence:number;text:string;imageHash:string};parsed:WhatsAppMarketProposal;localOnly?:boolean;adminNotified?:boolean;ticketId?:string;reviewedAt?:number;reviewedBy?:string;responses?:MarketResponse[]};
+export type MarketEvent={group:string;messageId:string;participant:string;text:string;queuedAt?:number;mentions?:string[];expectedReceiverJid?:string;cardReading?:{week:string|null;playerName:string|null;confidence:number;text:string;imageHash:string};parsed:WhatsAppMarketProposal;localOnly?:boolean;adminNotified?:boolean;ticketId?:string;reviewedAt?:number;reviewedBy?:string;responses?:MarketResponse[];somadorRegistration?:{status:'waiting_config'|'pending'|'registered'|'blocked';registeredAt?:number;eventId?:string;lastAttemptAt?:number;attemptCount?:number;lastError?:string;noticeSent?:boolean}};
 export type MarketChannel={kind:'transfer'|'trade'|'loan';group:string};
 export type MarketReaction={id:string;revision:number;emoji:''|'🟠'|'🟢'|'🔴';lease:string;group:string;messageId:string;participant:string};
-export function marketEvent(group:string,messageId:string,participant:string,text:string,channels:MarketChannel[]):MarketEvent|null{
+export function marketEvent(group:string,messageId:string,participant:string,text:string,channels:MarketChannel[],options:{allowMissingPlayerForCard?:boolean}={}):MarketEvent|null{
  const channel=channels.find(c=>c.group===group);if(!channel)return null;
- const parsed=parseWhatsAppMarketProposal(text);if(!parsed)return null;
+ const parsed=parseWhatsAppMarketProposal(text,options);if(!parsed)return null;
  if(parsed.kind!==channel.kind)parsed.issues.push('Modelo de proposta diferente do grupo configurado.');
  return {group,messageId,participant,text,queuedAt:Date.now(),parsed:{...parsed,kind:channel.kind}};
 }

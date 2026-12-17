@@ -8,6 +8,7 @@ import {reconcileMarketGroupGate} from './infra/market-group-gate.ts';
 import {loanWizard} from './infra/loan-wizard.ts';
 import {readMarketCard} from "./infra/market-card.ts";
 import {marketResponse} from "./infra/market-response.ts";
+import {confirmedLoanRegistration,somadorBotMarketClient} from "./infra/somador-market.ts";
 import {marketBridge,marketEvent,drainMarketInbox,deliverMarketReactions,canRecoverMarketMessage,marketHealthPayload,marketOperationsPayload,marketNoticeMessageId,type MarketChannel} from "./infra/platform-market.ts";
 import {loanCommand} from './infra/loan-invitation.ts';
 import {minicampClubs} from './minicamp/clubs.ts';
@@ -45,9 +46,15 @@ const cupApi=process.env.MINICAMP_URL&&process.env.MINICAMP_TOKEN?minicampClient
 // Live messages are always handled normally; enable this only during an intentional archive import.
 const syncFullWhatsAppHistory=process.env.WA_SYNC_FULL_HISTORY==='true';
 const loadNews=process.env.MLG_NEWS_SUPABASE_URL&&process.env.MLG_NEWS_SUPABASE_KEY?newsSource(process.env.MLG_NEWS_SUPABASE_URL,process.env.MLG_NEWS_SUPABASE_KEY):undefined;
-// Transfer proposals remain bot-local until the user explicitly authorizes platform integration.
+// The old generic bridge remains disabled. Loan postings use a dedicated, restricted Somador endpoint.
 const marketApi:ReturnType<typeof marketBridge>|undefined=undefined;
+const somadorLoanApi=process.env.SOMADOR_SUPABASE_URL&&process.env.SOMADOR_SUPABASE_PUBLISHABLE_KEY&&process.env.SOMADOR_BOT_TOKEN
+ ? somadorBotMarketClient({url:process.env.SOMADOR_SUPABASE_URL,publishableKey:process.env.SOMADOR_SUPABASE_PUBLISHABLE_KEY,botToken:process.env.SOMADOR_BOT_TOKEN})
+ : undefined;
+
 delete process.env.MLG_MARKET_BRIDGE_TOKEN;
+delete process.env.SOMADOR_BOT_TOKEN;
+delete process.env.SOMADOR_SUPABASE_PUBLISHABLE_KEY;
 delete process.env.MLG_NEWS_SUPABASE_KEY;
 delete process.env.MINICAMP_TOKEN;
 const cupClubs=[...minicampClubs];
@@ -64,14 +71,99 @@ const controlPath='/tmp/mlg-bot-control.sock';
 const portal=privateControl({secret:process.env.CONTROL_PASSWORD,origin:process.env.CONTROL_ORIGIN,socketPath:controlPath,resenha:true});
 for(const name of ['AUTH_ENCRYPTION_KEY','CONTROL_PASSWORD','SESSION_VAULT_TOKEN','DATABASE_URL','APP_DATABASE_PASSWORD'])delete process.env[name];
 const log=(event:string)=>console.log(JSON.stringify({event,at:new Date().toISOString()}));
+async function syncConfirmedSomadorLoans(groups:string[]){
+ if(!auth)return;
+ const current=socket;
+ for(const event of (auth.data.marketInbox??[])){
+  if(!event.localOnly||event.parsed.kind!=='loan'||event.somadorRegistration?.status==='registered'||event.somadorRegistration?.status==='blocked')continue;
+  const positives=(event.responses??[]).filter(r=>r.decision==='positive'&&r.proposalMessageId===event.messageId);
+  if(!positives.length)continue;
+  const confirmers=[...new Map(positives.map(r=>[r.participant,r])).values()];
+  if(confirmers.length!==1){
+   const reason='Mais de uma conta confirmou o mesmo empréstimo. É necessária conferência dos ADMs.';
+   event.somadorRegistration={status:'blocked',lastError:reason,noticeSent:event.somadorRegistration?.noticeSent};
+   await auth.save();
+   if(!event.somadorRegistration.noticeSent&&current&&groups.length){
+    for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ EMPRÉSTIMO NÃO LANÇADO NO SOMADOR\nProtocolo: '+(event.ticketId??event.messageId)+'\n'+reason});}catch{}
+    event.somadorRegistration.noticeSent=true;await auth.save();
+   }
+   continue;
+  }
+  const expectedReceiver=event.expectedReceiverJid;
+  if(!expectedReceiver){
+   const reason='A proposta não identifica por menção explícita quem deve receber o jogador. O lançamento automático foi bloqueado.';
+   event.somadorRegistration={status:'blocked',lastError:reason};
+   await auth.save();
+   if(current&&groups.length)for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ EMPRÉSTIMO NÃO LANÇADO NO SOMADOR\nProtocolo: '+(event.ticketId??event.messageId)+'\n'+reason});}catch{}
+   continue;
+  }
+  const expectedAliases=await cupAliases(expectedReceiver,current).catch(()=>[expectedReceiver]);
+  const confirmerAliases=await cupAliases(confirmers[0]!.participant,current).catch(()=>[confirmers[0]!.participant]);
+  if(!expectedAliases.some(alias=>confirmerAliases.includes(alias))){
+   const reason='A confirmação não veio do participante indicado como destinatário do empréstimo. O lançamento foi bloqueado para revisão dos ADMs.';
+   event.somadorRegistration={status:'blocked',lastError:reason};
+   await auth.save();
+   if(current&&groups.length)for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ EMPRÉSTIMO NÃO LANÇADO NO SOMADOR\nProtocolo: '+(event.ticketId??event.messageId)+'\n'+reason});}catch{}
+   continue;
+  }
+  let payload;
+  try{payload=confirmedLoanRegistration(event,confirmers[0]!);}
+  catch(error){
+   const reason=error instanceof Error?error.message:'Dados da proposta não validados.';
+   event.somadorRegistration={status:'blocked',lastError:reason,noticeSent:event.somadorRegistration?.noticeSent};
+   await auth.save();
+   if(!event.somadorRegistration.noticeSent&&current&&groups.length){
+    for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ EMPRÉSTIMO NÃO LANÇADO NO SOMADOR\nProtocolo: '+(event.ticketId??event.messageId)+'\n'+reason+'\nCorrija a proposta e envie novamente.'});}catch{}
+    event.somadorRegistration.noticeSent=true;await auth.save();
+   }
+   continue;
+  }
+  if(!somadorLoanApi){
+   if(event.somadorRegistration?.status!=='waiting_config'){
+    event.somadorRegistration={status:'waiting_config',lastError:'Credenciais de integração do Somador não configuradas.'};
+    await auth.save();
+    if(current&&groups.length)for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ PROPOSTA CONFIRMADA, MAS A INTEGRAÇÃO COM O SOMADOR AINDA NÃO ESTÁ CONFIGURADA.\nProtocolo: '+(event.ticketId??event.messageId)+'\nO saldo ainda não foi alterado.'});}catch{}
+   }
+   continue;
+  }
+  const now=Date.now();
+  if(event.somadorRegistration?.lastAttemptAt&&now-event.somadorRegistration.lastAttemptAt<60000)continue;
+  const attempts=(event.somadorRegistration?.attemptCount??0)+1;
+  event.somadorRegistration={status:'pending',lastAttemptAt:now,attemptCount:attempts,lastError:event.somadorRegistration?.lastError};
+  await auth.save();
+  try{
+   const result=await somadorLoanApi(payload);
+   event.somadorRegistration={status:'registered',registeredAt:Date.now(),eventId:typeof result.event_id==='string'?result.event_id:undefined,attemptCount:attempts};
+   await auth.save();
+   log('SOMADOR_LOAN_REGISTERED');
+  }catch(error){
+   const reason=(error instanceof Error?error.message:'Falha ao registrar no Somador.').slice(0,240);
+   event.somadorRegistration={status:'pending',lastAttemptAt:now,attemptCount:attempts,lastError:reason};
+   await auth.save();
+   if(current&&groups.length)for(const group of groups)try{await sendBotMessage(current,group,{text:'⚠️ O Bot recebeu a confirmação, mas o Somador ainda não confirmou o lançamento.\nProtocolo: '+(event.ticketId??event.messageId)+'\nMotivo: '+reason+'\nO bot tentará novamente sem duplicar a operação.'});}catch{}
+   log('SOMADOR_LOAN_REGISTER_RETRY');
+  }
+ }
+ for(const event of (auth.data.marketInbox??[])){
+  if(!event.localOnly||event.somadorRegistration?.status!=='registered'||event.somadorRegistration.noticeSent)continue;
+  const message=['✅ EMPRÉSTIMO REGISTRADO NO SOMADOR MLG','Protocolo: '+(event.ticketId??event.messageId),'Jogador: '+event.parsed.playersFrom.join(', '),'Clube que enviou: '+event.parsed.origin,'Clube que recebeu: '+event.parsed.destination,'Valor: €'+event.parsed.amountEuros,'Os dois lados da movimentação foram gravados.'].join('\n');
+  const recipients=[...new Set([event.group,...groups])];
+  let delivered=true;
+  for(let i=0;i<recipients.length;i++)try{
+   await sendBotMessage(current!,recipients[i]!,{text:message},{messageId:'MLGSOMADOR'+event.messageId.replace(/[^a-z0-9]/gi,'').slice(-18).toUpperCase()+(i+1)});
+  }catch{delivered=false;}
+  if(delivered){event.somadorRegistration.noticeSent=true;await auth.save();}
+ }
+}
 async function localMarketAuditTick(){
  if(localMarketAuditBusy||!auth||!socket||phase!=='CONNECTED'||stopping||!enabled())return;
  localMarketAuditBusy=true;
  try{
   const groups=adminAuditTargets(auth.data.groups,auth.data.groupModes,auth.data.loanGroups);
+  await syncConfirmedSomadorLoans(groups);
   if(!groups.length){if((auth.data.marketInbox??[]).some(e=>e.localOnly&&!e.adminNotified&&typeof e.reviewedAt!=='number'))log('LOCAL_MARKET_ADMIN_GROUP_NOT_CONFIGURED');return;}
   for(const event of (auth.data.marketInbox??[]).filter(e=>e.localOnly&&!e.adminNotified&&typeof e.reviewedAt!=='number').slice(0,10)){
-   const body=['📥 NOVA PROPOSTA RECEBIDA — REVISÃO DOS ADMs','Protocolo: '+(event.ticketId??'indisponível'),'Grupo: '+event.group,'Remetente: '+event.participant,'Mensagem: '+event.messageId,'Tipo: '+(event.parsed.kind==='trade'?'Troca':event.parsed.kind==='loan'?'Empréstimo':'Transferência'),'Origem: '+event.parsed.origin,'Destino: '+event.parsed.destination,'Jogadores: '+event.parsed.playersFrom.join(', '),'Jogadores recebidos: '+(event.parsed.playersTo.join(', ')||'—'),'Duração: '+(event.parsed.duration??'—'),'Valor informado: '+(event.parsed.amountEuros??'não informado'),'Alertas do livro-caixa: '+(assessLocalMarketFinance(event.parsed,auth.data.marketFinance??INITIAL_MARKET_FINANCE).join(' | ')||'Nenhum alerta automático.'),'Pendências: '+(event.parsed.issues.join('; ')||'Nenhuma detectada pelo parser'),'Status: aguardando conferência manual. Alertas são preventivos; o bot não aprova nem altera saldos ou elencos.'].join('\n');
+   const body=['📥 NOVA PROPOSTA RECEBIDA — REVISÃO DOS ADMs','Protocolo: '+(event.ticketId??'indisponível'),'Grupo: '+event.group,'Remetente: '+event.participant,'Mensagem: '+event.messageId,'Tipo: '+(event.parsed.kind==='trade'?'Troca':event.parsed.kind==='loan'?'Empréstimo':'Transferência'),'Origem: '+event.parsed.origin,'Destino: '+event.parsed.destination,'Jogadores: '+event.parsed.playersFrom.join(', '),'Jogadores recebidos: '+(event.parsed.playersTo.join(', ')||'—'),'Cartão: '+(event.cardReading?.playerName??'—')+' | Semana: '+(event.cardReading?.week??'—'),'Valor informado: '+(event.parsed.amountEuros??'não informado'),'Alertas do livro-caixa: '+(assessLocalMarketFinance(event.parsed,auth.data.marketFinance??INITIAL_MARKET_FINANCE).join(' | ')||'Nenhum alerta automático.'),'Pendências: '+(event.parsed.issues.join('; ')||'Nenhuma detectada pelo parser'),'Status: aguardando confirmação válida. Em empréstimos, o Bot registra automaticamente os dois lados no Somador após confirmação e validação.'].join('\n');
    let delivered=true;
    for(const group of groups)try{const sent=await socket.sendMessage(group,{text:body},{messageId:auditMessageId(event.messageId,group)});if(!sent?.key.id)throw Error('Admin notice not confirmed');}catch{delivered=false;log('LOCAL_MARKET_ADMIN_NOTICE_RETRY');}
    if(delivered){event.adminNotified=true;try{await auth.save();}catch{event.adminNotified=false;log('LOCAL_MARKET_AUDIT_STATE_SAVE_FAILED');}}
@@ -140,12 +232,13 @@ async function connect(){
      if(!target.responses.some(item=>item.messageId===id)){
       const previous=target.responses.slice();target.responses.push({...response,proposalMessageId:target.messageId});
       try{await auth.save();}catch{target.responses=previous;log('LOCAL_MARKET_CONFIRMATION_SAVE_FAILED');return;}
+      void localMarketAuditTick();
       log(response.decision==='positive'?'LOCAL_MARKET_CONFIRMATION_CAPTURED':response.decision==='negative'?'LOCAL_MARKET_REJECTION_CAPTURED':'LOCAL_MARKET_RESPONSE_CAPTURED');
       const adminGroups=adminAuditTargets(auth.data.groups,auth.data.groupModes,auth.data.loanGroups);
       const status=response.decision==='positive'?'CONFIRMAÇÃO POSITIVA':response.decision==='negative'?'RECUSA REGISTRADA':'RESPOSTA REGISTRADA';
       const kindLabel=target.parsed.kind==='loan'?'EMPRÉSTIMO':target.parsed.kind==='trade'?'TROCA':'TRANSFERÊNCIA';
-      const reason=response.decision==='positive'?'Confirmação registrada pela reação correspondente. Ainda depende da conferência final dos ADMs.':response.decision==='negative'?'Recusa registrada. A reação não informa o motivo; solicite que o responsável explique no grupo antes de encerrar.':'A reação foi removida ou não representa aprovação/rejeição válida.';
-      const notice=['📌 ATUALIZAÇÃO DE PROPOSTA — MLG','Protocolo: '+(target.ticketId??'indisponível'),'Tipo: '+kindLabel,'Negociação: '+target.parsed.origin+' → '+target.parsed.destination,'Jogador(es): '+target.parsed.playersFrom.join(', '),'Valor: '+(target.parsed.amountEuros===null?'não informado':'€'+target.parsed.amountEuros),'Duração: '+(target.parsed.duration??'—'),status,'Resposta: '+response.text,'Remetente: '+participant,'Análise: '+reason,'Nenhum saldo, elenco ou cota foi alterado automaticamente.'].join('\n');
+      const reason=response.decision==='positive'?'Confirmação registrada. O Bot verificará os dados e lançará o empréstimo no Somador automaticamente.':response.decision==='negative'?'Recusa registrada. A reação não informa o motivo; solicite que o responsável explique no grupo antes de encerrar.':'A reação foi removida ou não representa aprovação/rejeição válida.';
+      const notice=['📌 ATUALIZAÇÃO DE PROPOSTA — MLG','Protocolo: '+(target.ticketId??'indisponível'),'Tipo: '+kindLabel,'Negociação: '+target.parsed.origin+' → '+target.parsed.destination,'Jogador(es): '+target.parsed.playersFrom.join(', '),'Valor: '+(target.parsed.amountEuros===null?'não informado':'€'+target.parsed.amountEuros),status,'Resposta: '+response.text,'Remetente: '+participant,'Análise: '+reason,response.decision==='positive'?'O lançamento no Somador está sendo processado; aguarde a confirmação do Bot.':'Nenhum lançamento financeiro foi realizado.'].join('\n');
       for(const adminGroup of adminGroups)try{await sendBotMessage(current,adminGroup,{text:notice});}catch{log('LOCAL_MARKET_CONFIRMATION_NOTICE_RETRY');}
      }
      return;
@@ -308,8 +401,29 @@ async function connect(){
    return;
   }
   const channels:MarketChannel[]=auth.data.groups.filter(g=>['transfer','trade','market-loan'].includes(groupMode(auth.data.groupModes,g))).map(g=>({group:g,kind:groupMode(auth.data.groupModes,g)==='market-loan'?'loan':groupMode(auth.data.groupModes,g) as 'transfer'|'trade'}));
-  const localProposal=marketEvent(group,id,participant,text,channels);
+  const localProposal=marketEvent(group,id,participant,text,channels,{allowMissingPlayerForCard:Boolean(body?.imageMessage)});
   if(localProposal){
+   localProposal.mentions=context?.mentionedJid??[];
+   const confirmationIndex=text.toLowerCase().indexOf('confirma');
+   const adminsIndex=text.search(/\badms?\s*:/i);
+   const confirmationSegment=confirmationIndex>=0?text.slice(confirmationIndex,adminsIndex>=confirmationIndex?adminsIndex:undefined):'';
+   if(confirmationSegment.includes('@')&&context?.mentionedJid?.length){
+    localProposal.expectedReceiverJid=context.mentionedJid[0];
+   }
+   if(body?.imageMessage){
+    try{
+     const stream=await downloadContentFromMessage(body.imageMessage,'image');let size=0;const chunks:Buffer[]=[];
+     for await(const chunk of stream){size+=chunk.length;if(size>4*1024*1024)throw Error('Card image too large');chunks.push(Buffer.from(chunk));}
+     const reading=await readMarketCard(Buffer.concat(chunks),text);localProposal.cardReading=reading;
+     if(localProposal.parsed.purchaseScope==='external'||!localProposal.parsed.playersFrom.length){
+      if(reading.playerName){
+       if(!localProposal.parsed.playersFrom.length)localProposal.parsed.playersFrom.push(reading.playerName);
+       else if(localProposal.parsed.playersFrom.length===1&&localProposal.parsed.playersFrom[0]!.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()!==reading.playerName.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase())localProposal.parsed.issues.push('Nome escrito na proposta diverge do nome lido no cartão.');
+      }else localProposal.parsed.issues.push('O nome do jogador não pôde ser confirmado na imagem.');
+      if(!reading.week)localProposal.parsed.issues.push('A semana/categoria A–I não pôde ser confirmada na imagem.');
+     }
+    }catch{localProposal.parsed.issues.push('A leitura do cartão falhou. O nome e a semana precisam de conferência manual.');log('LOCAL_MARKET_CARD_REVIEW_REQUIRED');}
+   }
    auth.data.marketInbox??=[];
    const previousInbox=[...auth.data.marketInbox];
    const queueResult=enqueueLocalMarketProposal(auth.data,{...localProposal,localOnly:true,adminNotified:false});
@@ -326,7 +440,7 @@ async function connect(){
     try{await sendBotMessage(current,group,{react:{text:reaction,key:{remoteJid:group,participant:participant,id,fromMe:false}}});}catch{log('LOCAL_MARKET_REACTION_RETRY');}
     const phone=(await cupAliases(participant,current).catch(()=>[])).find(a=>a.endsWith('@s.whatsapp.net'));
     if(phone){
-     const dm=issues.length?'❌ Protocolo '+ticket+' recebido, mas há pendências: '+issues.join('; ')+'. Corrija os campos e envie uma nova proposta.':localProposal.parsed.kind==='loan'?'🟠 Protocolo '+ticket+' de EMPRÉSTIMO recebido: '+localProposal.parsed.playersFrom.join(', ')+' — '+localProposal.parsed.origin+' → '+localProposal.parsed.destination+'. Duração: '+(localProposal.parsed.duration??'não informada')+'. Valor: €'+(localProposal.parsed.amountEuros??'não informado')+'. Encaminhado aos ADMs para conferência; ainda não está aprovado.':localProposal.parsed.purchaseScope==='review'?'🟠 Protocolo '+ticket+' recebido, mas o tipo ainda não está claro. Identifique se é COMPRA INTERNA (de outro clube da MLG) ou COMPRA EXTERNA (jogador de fora da MLG). A proposta ficará aguardando os ADMs.':'🟠 Protocolo '+ticket+' recebido e encaminhado para revisão dos ADMs. Ainda não está aprovado nem concluído.';
+     const dm=issues.length?'❌ Protocolo '+ticket+' recebido, mas há pendências: '+issues.join('; ')+'. Corrija os campos e envie uma nova proposta.':localProposal.parsed.kind==='loan'?'🟠 Protocolo '+ticket+' de EMPRÉSTIMO recebido: '+localProposal.parsed.playersFrom.join(', ')+' — '+localProposal.parsed.origin+' → '+localProposal.parsed.destination+'. Valor: €'+(localProposal.parsed.amountEuros??'não informado')+'. Encaminhado aos ADMs para conferência; ainda não está aprovado.':localProposal.parsed.purchaseScope==='review'?'🟠 Protocolo '+ticket+' recebido, mas o tipo ainda não está claro. Identifique se é COMPRA INTERNA (de outro clube da MLG) ou COMPRA EXTERNA (jogador de fora da MLG). A proposta ficará aguardando os ADMs.':'🟠 Protocolo '+ticket+' recebido e encaminhado para revisão dos ADMs. Ainda não está aprovado nem concluído.';
      await sendBotMessage(current,phone,{text:dm}).catch(()=>log('LOCAL_MARKET_PRIVATE_NOTICE_RETRY'));
     }
    }
@@ -359,10 +473,11 @@ async function connect(){
      target.responses.push({...responseEvent,proposalMessageId:target.messageId});
      try{await auth.save();}
      catch{target.responses=previous;log('LOCAL_MARKET_CONFIRMATION_SAVE_FAILED');return;}
+     void localMarketAuditTick();
      log(responseEvent.decision==='positive'?'LOCAL_MARKET_CONFIRMATION_CAPTURED':responseEvent.decision==='negative'?'LOCAL_MARKET_REJECTION_CAPTURED':'LOCAL_MARKET_RESPONSE_CAPTURED');
      const adminGroups=adminAuditTargets(auth.data.groups,auth.data.groupModes,auth.data.loanGroups);
      const status=responseEvent.decision==='positive'?'CONFIRMAÇÃO POSITIVA':responseEvent.decision==='negative'?'RECUSA REGISTRADA':'RESPOSTA REGISTRADA';
-     const notice=['📌 ATUALIZAÇÃO DE PROPOSTA — MLG', 'Protocolo: '+(target.ticketId??'indisponível'),'Clube/jogadores: '+target.parsed.origin+' → '+target.parsed.destination+' | '+target.parsed.playersFrom.join(', ')+' ↔ '+target.parsed.playersTo.join(', '),status,'Resposta: '+responseEvent.text,'Remetente: '+responseEvent.participant,'A proposta continua aguardando conferência dos ADMs; nenhuma operação financeira foi executada.'].join('\n');
+     const notice=['📌 ATUALIZAÇÃO DE PROPOSTA — MLG', 'Protocolo: '+(target.ticketId??'indisponível'),'Clube/jogadores: '+target.parsed.origin+' → '+target.parsed.destination+' | '+target.parsed.playersFrom.join(', ')+' ↔ '+target.parsed.playersTo.join(', '),status,'Resposta: '+responseEvent.text,'Remetente: '+responseEvent.participant,'A confirmação foi capturada. O lançamento automático no Somador será executado após validar os campos e o protocolo.'].join('\n');
      for(const adminGroup of adminGroups)try{await sendBotMessage(current,adminGroup,{text:notice});}catch{log('LOCAL_MARKET_CONFIRMATION_NOTICE_RETRY');}
     }
     return;

@@ -30,3 +30,9 @@ services:
         generateValue: true
       - key: CONTROL_ORIGIN
         value: https://mlg-bot-runtime.onrender.com
+      - key: SOMADOR_SUPABASE_URL
+        value: https://vitidrbvzxjdscdwblhx.supabase.co
+      - key: SOMADOR_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SOMADOR_BOT_TOKEN
+        sync: false

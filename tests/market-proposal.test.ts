@@ -28,3 +28,20 @@ test('synthetic transfer scenarios preserve classification without executing a d
  assert.equal(trade.amountEuros,'0');
  assert.equal('approved' in internal,false);
 });
+
+test('loan proposal accepts the real MLG template without duration',()=>{
+ const parsed=parseWhatsAppMarketProposal([
+  '🤝 PROPOSTA DE EMPRÉSTIMO',
+  '🏠 Clube de origem: Manchester United',
+  '♟️ Jogador: Manuel Ugarte',
+  '🏟️ Clube de destino: Porto',
+  '💶 Valor do empréstimo: €10milhões',
+  '🤝 Confirma o empréstimo?'
+ ].join('\n'))!;
+ assert.equal(parsed.kind,'loan');
+ assert.equal(parsed.origin,'Manchester United');
+ assert.equal(parsed.destination,'Porto');
+ assert.deepEqual(parsed.playersFrom,['Manuel Ugarte']);
+ assert.equal(parsed.amountEuros,'10000000');
+ assert.equal(parsed.issues.length,0);
+});
