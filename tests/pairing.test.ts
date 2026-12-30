@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {requestReadyPairing,recoverRevokedSession,clearIncompletePairingMarkers} from '../src/whatsapp/pairing.ts';
+import test from 'node:test';import assert from 'node:assert/strict';import {requestReadyPairing,recoverRevokedSession,clearIncompletePairingMarkers,createPairingCooldown} from '../src/whatsapp/pairing.ts';
 test('pareamento aguarda conexão pronta e não usa conexão substituída',async()=>{
  let release!:()=>void,requested=0;
  const sock={waitForConnectionUpdate:async(check:(u:{qr?:string})=>Promise<boolean|undefined>)=>{assert.equal(await check({}),false);assert.equal(await check({qr:'synthetic-readiness-event'}),true);await new Promise<void>(r=>{release=r;});},requestPairingCode:async()=>{requested++;return 'TESTONLY';}};
@@ -30,4 +30,16 @@ test('retry clears only incomplete pairing markers and preserves registered sess
  const registered={registered:true,me:{id:'valid'},pairingCode:'valid-code'};
  assert.equal(clearIncompletePairingMarkers(registered),false);
  assert.deepEqual(registered,{registered:true,me:{id:'valid'},pairingCode:'valid-code'});
+});
+
+
+test('intervalo de novo código começa somente após geração bem-sucedida',()=>{
+ const cooldown=createPairingCooldown(60000);
+ assert.equal(cooldown.remainingMs(1000),0);
+ // Failed requests never call markSuccess, so they never lock out the next attempt.
+ assert.equal(cooldown.remainingMs(2000),0);
+ cooldown.markSuccess(3000);
+ assert.equal(cooldown.remainingMs(3000),60000);
+ assert.equal(cooldown.remainingMs(33000),30000);
+ assert.equal(cooldown.remainingMs(63000),0);
 });
