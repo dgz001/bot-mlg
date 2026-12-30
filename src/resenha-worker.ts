@@ -943,20 +943,28 @@ const controls=createServer(client=>{let buffer='';client.setTimeout(45000,()=>c
  return req.action==='templates-list'?{...result,selectedTemplate:auth.data.panelSelection?.templates[req.group]}:result;
  }
  if(req.action==='pair'){
- if((auth.state.creds.registered&&!auth.data.sessionRevoked)||phase==='CONNECTED'||phase==='STOPPED')throw new Error('Pairing unavailable');
- if(!/^\\d{10,15}$/.test(req.phone??''))throw new Error('Invalid phone');
- if(timer)clearTimeout(timer);
- if(recoverRevokedSession(auth.data,auth.state,initAuthCreds))await auth.save();
- // An explicit retry clears only transient markers left by an incomplete,
- // unregistered pairing attempt. Registered sessions and stored keys are untouched.
- if(clearIncompletePairingMarkers(auth.state.creds))await auth.save();
+ const phoneValid=/^\\d{10,15}$/.test(req.phone??'');
+ console.log(JSON.stringify({event:'PAIRING_ATTEMPT_RECEIVED',phase,registered:Boolean(auth.state.creds.registered),sessionRevoked:Boolean(auth.data.sessionRevoked),socketPresent:Boolean(socket),phoneDigits:Number.isInteger(req.phone?.length)?req.phone.length:0,at:new Date().toISOString()}));
+ if((auth.state.creds.registered&&!auth.data.sessionRevoked)||phase==='CONNECTED'||phase==='STOPPED'){
+  log('PAIRING_REJECTED_SESSION_STATE');
+  return {error:'A sessão do WhatsApp já está registrada ou o bot está conectado. Não é necessário gerar outro código.',phase};
+ }
+ if(!phoneValid){log('PAIRING_REJECTED_PHONE_FORMAT');return {error:'Número inválido. Informe DDI + DDD + número, somente dígitos.'};}
  try{
+  if(timer)clearTimeout(timer);
+  if(recoverRevokedSession(auth.data,auth.state,initAuthCreds))await auth.save();
+  // An explicit retry clears only transient markers left by an incomplete,
+  // unregistered pairing attempt. Registered sessions and stored keys are untouched.
+  if(clearIncompletePairingMarkers(auth.state.creds))await auth.save();
   if(!socket)await connect();
-  if(!socket)return {error:'O WhatsApp ainda não aceitou a versão de conexão atual. Aguarde alguns segundos e tente novamente.',phase};
+  if(!socket){log('PAIRING_VERSION_NOT_READY');return {error:'O WhatsApp ainda não aceitou a versão de conexão atual. Aguarde alguns segundos e tente novamente.',phase};}
   const pairingSocket=socket;log('PAIRING_REQUEST_STARTED');
   const code=await requestReadyPairing(pairingSocket,req.phone,pairingReady.has(pairingSocket),()=>socket===pairingSocket&&!stopping);
   log('PAIRING_CODE_READY');return {code};
- }catch{log('PAIRING_REQUEST_FAILED');return {error:'O WhatsApp recusou ou interrompeu a conexão. A versão será atualizada automaticamente; tente gerar o código novamente em instantes.',phase};}
+ }catch(error){
+  console.log(JSON.stringify({event:'PAIRING_SETUP_FAILED',phase,reason:error instanceof Error?error.message.slice(0,140):'unknown',at:new Date().toISOString()}));
+  return {error:'Falha ao preparar o pareamento. O motivo foi registrado para diagnóstico; tente novamente após a próxima verificação.',phase};
+ }
  }
  if(phase!=='CONNECTED'||!socket)throw new Error('Not connected');
  if(req.action==='groups')return {groups:Object.values(await socket.groupFetchAllParticipating()).map(g=>({id:g.id,name:g.subject,authorized:auth.data.groups.includes(g.id),mode:groupMode(auth.data.groupModes,g.id),loaned:Boolean(auth.data.loanGroups?.includes(g.id))})),selectedGroup:auth.data.panelSelection?.group??''};
