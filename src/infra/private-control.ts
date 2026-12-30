@@ -4,6 +4,7 @@ import { createHash, timingSafeEqual, randomBytes } from 'node:crypto';
 import { connect } from 'node:net';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {panelSession} from './panel-session.ts';
+import {createPairingCooldown} from '../whatsapp/pairing.ts';
 
 export function validControlToken(header: string | undefined, secret: string): boolean {
   if (secret.length < 32 || !header?.startsWith('Bearer ') || header.length > 512) return false;
@@ -14,7 +15,8 @@ export function privateControl(options:{secret:string;origin:string;socketPath:s
   const origin=new URL(options.origin);
   if(origin.protocol!=='https:' || origin.origin!==options.origin)throw new Error('Control origin must be HTTPS origin');
   const session=panelSession(options.secret);
-  let failures=0,windowEnd=0,pairAt=0,active=false;
+  let failures=0,windowEnd=0,active=false;
+  const pairingCooldown=createPairingCooldown(60000);
   return async(req:IncomingMessage,res:ServerResponse)=>{
     const nonce=randomBytes(18).toString('base64');
     res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
@@ -53,8 +55,8 @@ export function privateControl(options:{secret:string;origin:string;socketPath:s
         return;
       }
       if(data.action==='restart'){if(!options.restart){reply(503,{error:'Reinício indisponível nesta instalação.'});return;}try{reply(202,options.restart());}catch{reply(429,{error:'Reinício em andamento. Aguarde um minuto.'});}return;}
-      if(data.action==='pair'){if(now-pairAt<60000){reply(429,{error:'Aguarde um minuto para gerar outro código'});return;}pairAt=now;}
       if(active){reply(429,{error:'Aguarde a operação atual'});return;}
+      if(data.action==='pair'){const remaining=pairingCooldown.remainingMs();if(remaining>0){reply(429,{error:`Aguarde ${Math.ceil(remaining/1000)} segundos após a última geração bem-sucedida para pedir outro código.`});return;}}
       active=true;ownsOperation=true;
       const result=await new Promise<unknown>((resolve,reject)=>{
         const client=connect(options.socketPath);let output='';
@@ -62,7 +64,9 @@ export function privateControl(options:{secret:string;origin:string;socketPath:s
         client.on('connect',()=>client.write(JSON.stringify(data)+'\n'));
         client.on('data',chunk=>{output+=chunk.toString();if(output.length>131072)client.destroy(new Error('response too large'));});
         client.on('error',reject);client.on('end',()=>{try{resolve(JSON.parse(output));}catch{reject(new Error('invalid response'));}});
-      });reply(200,result);
+      });
+      if(data.action==='pair'&&result&&typeof result==='object'&&'code' in result&&typeof (result as {code?:unknown}).code==='string')pairingCooldown.markSuccess();
+      reply(200,result);
     }catch{reply(503,{error:'Bot indisponível. Tente novamente em instantes'});}finally{if(ownsOperation)active=false;}
   };
 }
