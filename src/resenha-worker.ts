@@ -952,7 +952,7 @@ const controls=createServer(client=>{let buffer='';client.setTimeout(45000,()=>c
  if(!socket)await connect();
  const pairingSocket=socket!;log('PAIRING_REQUEST_STARTED');
  try{const code=await requestReadyPairing(pairingSocket,req.phone,pairingReady.has(pairingSocket),()=>socket===pairingSocket&&!stopping);log('PAIRING_CODE_READY');return {code};}
- catch{log('PAIRING_REQUEST_FAILED');return {error:'Não foi possível preparar a conexão com o WhatsApp. Aguarde 60 segundos e tente novamente.',phase};}
+ catch{log('PAIRING_REQUEST_FAILED');return {error:'O WhatsApp não concluiu a geração do código. O intervalo de espera só começa depois que um código é gerado com sucesso. Verifique se o bot está aguardando vinculação e tente novamente.',phase};}
  }
  if(phase!=='CONNECTED'||!socket)throw new Error('Not connected');
  if(req.action==='groups')return {groups:Object.values(await socket.groupFetchAllParticipating()).map(g=>({id:g.id,name:g.subject,authorized:auth.data.groups.includes(g.id),mode:groupMode(auth.data.groupModes,g.id),loaned:Boolean(auth.data.loanGroups?.includes(g.id))})),selectedGroup:auth.data.panelSelection?.group??''};
