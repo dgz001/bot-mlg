@@ -24,3 +24,12 @@ export function recoverRevokedSession<T>(data:{creds:T;keys:Record<string,Record
  if(!data.sessionRevoked)return false;
  const creds=create();data.creds=creds;state.creds=creds;data.keys={};data.sessionRevoked=false;return true;
 }
+
+// Apply the retry window only after WhatsApp actually returns a pairing code.
+export function createPairingCooldown(intervalMs=60000){
+ let lastSuccessAt=0;
+ return {
+  remainingMs(now=Date.now()){return lastSuccessAt===0?0:Math.max(0,intervalMs-(now-lastSuccessAt));},
+  markSuccess(now=Date.now()){lastSuccessAt=now;}
+ };
+}
