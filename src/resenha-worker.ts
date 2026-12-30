@@ -24,7 +24,7 @@ import {loadRoster} from './resenha/matchup.ts';
 import makeWASocket,{initAuthCreds,DisconnectReason,jidNormalizedUser,extractMessageContent,downloadContentFromMessage,fetchLatestWaWebVersion} from '@whiskeysockets/baileys';
 import pino from 'pino';
 import {banterRequest} from './resenha/trigger.ts';
-import {requestReadyPairing,recoverRevokedSession} from './whatsapp/pairing.ts';
+import {requestReadyPairing,recoverRevokedSession,clearIncompletePairingMarkers} from './whatsapp/pairing.ts';
 import {createServer as httpServer} from 'node:http';
 import {createServer} from 'node:net';
 import {chmod,readFile,unlink} from 'node:fs/promises';
@@ -946,9 +946,10 @@ const controls=createServer(client=>{let buffer='';client.setTimeout(45000,()=>c
  if(!/^\d{10,15}$/.test(req.phone??''))throw new Error('Invalid phone');
  if(timer)clearTimeout(timer);
  if(recoverRevokedSession(auth.data,auth.state,initAuthCreds))await auth.save();
- // A failed code request sets creds.me before registration. Clear only that
- // incomplete login marker on an explicit retry, never a registered session.
- if(!socket){delete auth.state.creds.me;delete auth.state.creds.pairingCode;await auth.save();await connect();}
+ // An explicit retry clears only transient markers left by an incomplete,
+ // unregistered pairing attempt. Registered sessions and stored keys are untouched.
+ if(clearIncompletePairingMarkers(auth.state.creds))await auth.save();
+ if(!socket)await connect();
  const pairingSocket=socket!;log('PAIRING_REQUEST_STARTED');
  try{const code=await requestReadyPairing(pairingSocket,req.phone,pairingReady.has(pairingSocket),()=>socket===pairingSocket&&!stopping);log('PAIRING_CODE_READY');return {code};}
  catch{log('PAIRING_REQUEST_FAILED');return {error:'Não foi possível preparar a conexão com o WhatsApp. Aguarde 60 segundos e tente novamente.',phase};}
