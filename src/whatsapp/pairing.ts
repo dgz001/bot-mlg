@@ -1,3 +1,13 @@
+export interface PairingCredentials { registered?:boolean; me?:unknown; pairingCode?:unknown; }
+// A failed, unregistered pairing attempt may leave transient markers in creds.
+// Clear only those markers; never touch registered sessions or encryption keys.
+export function clearIncompletePairingMarkers<T extends PairingCredentials>(creds:T){
+ if(creds.registered)return false;
+ const changed=Object.prototype.hasOwnProperty.call(creds,'me')||Object.prototype.hasOwnProperty.call(creds,'pairingCode');
+ delete creds.me;delete creds.pairingCode;
+ return changed;
+}
+
 export interface PairingSocket {
  waitForConnectionUpdate(check:(update:{qr?:string})=>Promise<boolean|undefined>,timeoutMs:number):Promise<void>;
  requestPairingCode(phone:string):Promise<string>;
