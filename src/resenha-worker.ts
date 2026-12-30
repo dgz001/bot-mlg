@@ -177,8 +177,7 @@ async function connect(){
       const notice=['📌 ATUALIZAÇÃO DE PROPOSTA — MLG','Protocolo: '+(target.ticketId??'indisponível'),'Tipo: '+kindLabel,'Negociação: '+target.parsed.origin+' → '+target.parsed.destination,'Jogador(es): '+target.parsed.playersFrom.join(', '),'Valor: '+(target.parsed.amountEuros===null?'não informado':'€'+target.parsed.amountEuros),'Duração: '+(target.parsed.duration??'—'),status,'Resposta: '+response.text,'Remetente: '+participant,'Análise: '+reason,'Nenhum saldo, elenco ou cota foi alterado automaticamente.'].join('\n');
       for(const adminGroup of adminGroups)try{await sendBotMessage(current,adminGroup,{text:notice});}catch{log('LOCAL_MARKET_CONFIRMATION_NOTICE_RETRY');}
      }
-     return;
-    }
+     return;    }
    }
    if(!marketApi||!marketChannels.some(c=>c.group===group))return;
    auth.data.marketResponses??=[];
@@ -357,8 +356,7 @@ async function connect(){
    auth.data.marketWindow=open?{open:true,captureSince:Date.now()}:{...previous,open:false,closedAt:Date.now()};
    try{await auth.save();}catch(error){auth.data.marketWindow=previous;throw error;}
    const body=open?'🟢 JANELA DE NEGOCIAÇÕES LIGADA NO BOT. A captura começa agora; mensagens anteriores não serão processadas.':'🔴 JANELA DE NEGOCIAÇÕES DESLIGADA NO BOT. Novas propostas não serão capturadas.';
-   await sendBotMessage(current,group,{text:body+(commandFromControl?'\nGrupos monitorados: '+marketGroups.length:'')});
-   if(!commandFromControl)for(const adminGroup of adminGroups)if(adminGroup!==group)await sendBotMessage(current,adminGroup,{text:body+'\nGrupo de mercado: '+group});
+   await sendBotMessage(current,group,{text:body+(commandFromControl?'\nGrupos monitorados: '+marketGroups.length:'')});   if(!commandFromControl)for(const adminGroup of adminGroups)if(adminGroup!==group)await sendBotMessage(current,adminGroup,{text:body+'\nGrupo de mercado: '+group});
   }catch{log('LOCAL_MARKET_WINDOW_COMMAND_FAILED');await sendBotMessage(current,group,{text:'⚠️ Não consegui confirmar a alteração. Consulte !statusbot antes de repetir.'}).catch(()=>{});}
   return;
  }
@@ -537,8 +535,7 @@ async function connect(){
  if(auth.data.groups.includes(group)&&(mode==='controle'||centralOnly||outsideCup||loanSetup)){
   if(!text.trim().startsWith('!')||!cupApi||!participant)return;
   if(text.length>16000){await sendBotMessage(current,group,{text:'⚠️ Mensagem muito longa. Envie os times em mensagens menores com !adicionar.'});return;}
-  const dedup=JSON.stringify([group,participant,id]);if(auth.data.seen.includes(dedup))return;
-  let finish:ReturnType<typeof progressMessage>|undefined;
+  const dedup=JSON.stringify([group,participant,id]);if(auth.data.seen.includes(dedup))return;  let finish:ReturnType<typeof progressMessage>|undefined;
   try{
    const aliases=await cupAliases(participant,current);
    const members=(await current.groupMetadata(group)).participants;
@@ -717,8 +714,7 @@ async function connect(){
    }
    if(socket===current&&!stopping&&enabled('minicamp'))await sendBotMessage(current,group,{text:answer});return;
   }
-  auth.data.cupInbox??=[];
-  if(!auth.data.cupInbox.some(e=>e.group===group&&e.id===id&&e.aliases.some(a=>aliases.includes(a)))){
+  auth.data.cupInbox??=[];  if(!auth.data.cupInbox.some(e=>e.group===group&&e.id===id&&e.aliases.some(a=>aliases.includes(a)))){
    if(auth.data.cupInbox.length>=100){
     log('MINICAMP_QUEUE_FULL');
     if(socket===current&&enabled('minicamp'))try{await sendBotMessage(current,group,{text:'⚠️ O Minicamp está com muitas solicitações aguardando. Este comando não foi registrado; tente novamente em instantes.'});}catch{log('MINICAMP_QUEUE_NOTICE_FAILED');}
@@ -897,8 +893,7 @@ const controls=createServer(client=>{let buffer='';client.setTimeout(45000,()=>c
   if(req.templateChanged)templates[req.group]=req.templateId;
   auth.data.panelSelection={group:req.group,templates};
   try{await auth.save();}catch{auth.data.panelSelection=previous;throw Error('Selection persistence failed');}
-  return {selectedGroup:req.group,selectedTemplate:templates[req.group]};
- }
+  return {selectedGroup:req.group,selectedTemplate:templates[req.group]}; }
  if(req.action==='set-group-mode'){
  if(typeof req.group!=='string'||!auth.data.groups.includes(req.group)||!validGroupMode(req.mode))throw Error('Invalid group mode');
  auth.data.groupModes??={};const previous=auth.data.groupModes[req.group];auth.data.groupModes[req.group]=req.mode;
@@ -943,8 +938,9 @@ const controls=createServer(client=>{let buffer='';client.setTimeout(45000,()=>c
  return req.action==='templates-list'?{...result,selectedTemplate:auth.data.panelSelection?.templates[req.group]}:result;
  }
  if(req.action==='pair'){
- const phoneValid=/^\\d{10,15}$/.test(req.phone??'');
- console.log(JSON.stringify({event:'PAIRING_ATTEMPT_RECEIVED',phase,registered:Boolean(auth.state.creds.registered),sessionRevoked:Boolean(auth.data.sessionRevoked),socketPresent:Boolean(socket),phoneDigits:Number.isInteger(req.phone?.length)?req.phone.length:0,at:new Date().toISOString()}));
+ const phoneDigits=String(req.phone??'').replace(/\D/g,'');
+ const phoneValid=/^\d{10,15}$/.test(phoneDigits);
+ console.log(JSON.stringify({event:'PAIRING_ATTEMPT_RECEIVED',phase,registered:Boolean(auth.state.creds.registered),sessionRevoked:Boolean(auth.data.sessionRevoked),socketPresent:Boolean(socket),phoneDigits:phoneDigits.length,at:new Date().toISOString()}));
  if((auth.state.creds.registered&&!auth.data.sessionRevoked)||phase==='CONNECTED'||phase==='STOPPED'){
   log('PAIRING_REJECTED_SESSION_STATE');
   return {error:'A sessão do WhatsApp já está registrada ou o bot está conectado. Não é necessário gerar outro código.',phase};
@@ -959,7 +955,7 @@ const controls=createServer(client=>{let buffer='';client.setTimeout(45000,()=>c
   if(!socket)await connect();
   if(!socket){log('PAIRING_VERSION_NOT_READY');return {error:'O WhatsApp ainda não aceitou a versão de conexão atual. Aguarde alguns segundos e tente novamente.',phase};}
   const pairingSocket=socket;log('PAIRING_REQUEST_STARTED');
-  const code=await requestReadyPairing(pairingSocket,req.phone,pairingReady.has(pairingSocket),()=>socket===pairingSocket&&!stopping);
+  const code=await requestReadyPairing(pairingSocket,phoneDigits,pairingReady.has(pairingSocket),()=>socket===pairingSocket&&!stopping);
   log('PAIRING_CODE_READY');return {code};
  }catch(error){
   console.log(JSON.stringify({event:'PAIRING_SETUP_FAILED',phase,reason:error instanceof Error?error.message.slice(0,140):'unknown',at:new Date().toISOString()}));
@@ -1077,8 +1073,7 @@ async function marketTick(){
     if(!Object.hasOwn(participating,config.rosterCollection.group))throw Error('Roster destination unavailable');
     await rosterTick(auth.data,config.rosterCollection,()=>auth.save(),async(recipient,text,id)=>{if(socket!==current||phase!=='CONNECTED'||stopping||!enabled())throw Error('Disconnected');const sent=await sendBotMessage(current,recipient,{text},{messageId:id});if(!sent?.key.id)throw Error('Send unconfirmed');},async(entry,dest,id)=>{
      const stream=await downloadContentFromMessage(entry.image,'image');const chunks:Buffer[]=[];let size=0;
-     for await(const chunk of stream){size+=chunk.length;if(size>8*1024*1024)throw Error('Image too large');chunks.push(Buffer.from(chunk));}
-     const sent=await sendBotMessage(current,dest,{image:Buffer.concat(chunks),caption:'Elenco final — '+entry.name},{messageId:id});if(!sent?.key.id)throw Error('Photo not confirmed');
+     for await(const chunk of stream){size+=chunk.length;if(size>8*1024*1024)throw Error('Image too large');chunks.push(Buffer.from(chunk));}     const sent=await sendBotMessage(current,dest,{image:Buffer.concat(chunks),caption:'Elenco final — '+entry.name},{messageId:id});if(!sent?.key.id)throw Error('Photo not confirmed');
     },async(entry,status)=>{const result=await marketApi('roster_progress',{run:auth.data.rosterCollection!.run,club:entry.club,status});if(result.success!==true)throw Error('Progress not confirmed');},adminGroups);
    }catch{log('ROSTER_COLLECTION_RETRY');}
   }
