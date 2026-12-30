@@ -120,7 +120,7 @@ const somadorNegotiationListStore:NegotiationListStore={
 };
 async function connect(){
  if(stopping)return;phase='CONNECTING';
- if(!waWebVersion){const latest=await fetchLatestWaWebVersion();if(!Array.isArray(latest.version)||latest.version.length!==3)throw new Error('Invalid WhatsApp Web version');waWebVersion=latest.version;log('WA_WEB_VERSION_RESOLVED');}
+ if(!waWebVersion){const latest=await fetchLatestWaWebVersion({signal:AbortSignal.timeout(5000)});if(!Array.isArray(latest.version)||latest.version.length!==3)throw new Error('Invalid WhatsApp Web version');if(!latest.isLatest){phase='BACKOFF';log('WA_WEB_VERSION_LOOKUP_STALE');timer=setTimeout(()=>{void connect().catch(()=>log('CONNECT_RETRY_FAILED'));},15000);return;}waWebVersion=latest.version;log('WA_WEB_VERSION_RESOLVED_'+latest.version.join('.'));}
  const current=makeWASocket({version:waWebVersion,auth:auth.state,logger:pino({level:'silent'}),syncFullHistory:syncFullWhatsAppHistory,markOnlineOnConnect:false,shouldSyncHistoryMessage:()=>syncFullWhatsAppHistory});socket=current;
 	if(syncFullWhatsAppHistory)log('WHATSAPP_FULL_HISTORY_SYNC_ENABLED');
  current.ev.on('creds.update',()=>{if(socket===current)void auth.save().catch(()=>fail('SESSION_SAVE_FAILED'));});
@@ -132,6 +132,7 @@ async function connect(){
  if(stable)clearTimeout(stable);socket=undefined;
  const status=(u.lastDisconnect?.error as {output?:{statusCode?:number}}|undefined)?.output?.statusCode;
  log('WA_CLOSE_'+(Number.isInteger(status)?status:'UNKNOWN'));
+ if(status===405){waWebVersion=undefined;log('WA_WEB_VERSION_INVALIDATED_405');}
  if(status===DisconnectReason.loggedOut){auth.data.sessionRevoked=true;void auth.save().catch(()=>fail('SESSION_SAVE_FAILED'));}
  if(status===DisconnectReason.restartRequired){timer=setTimeout(()=>{void connect().catch(()=>fail('CONNECT_FAILED'));},1500);return;}
  const decision=reconnect(status===DisconnectReason.loggedOut?'logged-out':status===DisconnectReason.connectionReplaced?'connection-replaced':'transient',attempt++,Math.random());phase=decision.state;log(phase);
@@ -943,16 +944,19 @@ const controls=createServer(client=>{let buffer='';client.setTimeout(45000,()=>c
  }
  if(req.action==='pair'){
  if((auth.state.creds.registered&&!auth.data.sessionRevoked)||phase==='CONNECTED'||phase==='STOPPED')throw new Error('Pairing unavailable');
- if(!/^\d{10,15}$/.test(req.phone??''))throw new Error('Invalid phone');
+ if(!/^\\d{10,15}$/.test(req.phone??''))throw new Error('Invalid phone');
  if(timer)clearTimeout(timer);
  if(recoverRevokedSession(auth.data,auth.state,initAuthCreds))await auth.save();
  // An explicit retry clears only transient markers left by an incomplete,
  // unregistered pairing attempt. Registered sessions and stored keys are untouched.
  if(clearIncompletePairingMarkers(auth.state.creds))await auth.save();
- if(!socket)await connect();
- const pairingSocket=socket!;log('PAIRING_REQUEST_STARTED');
- try{const code=await requestReadyPairing(pairingSocket,req.phone,pairingReady.has(pairingSocket),()=>socket===pairingSocket&&!stopping);log('PAIRING_CODE_READY');return {code};}
- catch{log('PAIRING_REQUEST_FAILED');return {error:'O WhatsApp não concluiu a geração do código. O intervalo de espera só começa depois que um código é gerado com sucesso. Verifique se o bot está aguardando vinculação e tente novamente.',phase};}
+ try{
+  if(!socket)await connect();
+  if(!socket)return {error:'O WhatsApp ainda não aceitou a versão de conexão atual. Aguarde alguns segundos e tente novamente.',phase};
+  const pairingSocket=socket;log('PAIRING_REQUEST_STARTED');
+  const code=await requestReadyPairing(pairingSocket,req.phone,pairingReady.has(pairingSocket),()=>socket===pairingSocket&&!stopping);
+  log('PAIRING_CODE_READY');return {code};
+ }catch{log('PAIRING_REQUEST_FAILED');return {error:'O WhatsApp recusou ou interrompeu a conexão. A versão será atualizada automaticamente; tente gerar o código novamente em instantes.',phase};}
  }
  if(phase!=='CONNECTED'||!socket)throw new Error('Not connected');
  if(req.action==='groups')return {groups:Object.values(await socket.groupFetchAllParticipating()).map(g=>({id:g.id,name:g.subject,authorized:auth.data.groups.includes(g.id),mode:groupMode(auth.data.groupModes,g.id),loaned:Boolean(auth.data.loanGroups?.includes(g.id))})),selectedGroup:auth.data.panelSelection?.group??''};
